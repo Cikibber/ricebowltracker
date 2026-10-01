@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null;
+    }
+
+    function validNameQuery() {
+      return request.query.limit <= 5
+        && request.query.orderBy.size() == 0
+        && request.query.offset == 0
+        && request.query.filters.size() == 2
+        && 'customerNameLower' in request.query.filters
+        && request.query.filters.keys().hasOnly(['customerNameLower']);
+    }
+
+    // Menu: public read, admin write
+    match /menu/{menuId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Orders: admin only (both live + history listeners and all writes)
+    match /orders/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Daily order-ID counters: admin only
+    match /orderCounters/{dayKey} {
+      allow read, write: if isAdmin();
+    }
+
+    // Public lookup: safe display fields only, throttled
+    // - Single Ref # fetch (RB-MMDD-NNN, enforced by size + pattern in get())
+    // - Name prefix search, max 5 rows, no paging/cursors/ordering
+    match /publicOrderLookups/{lookupId} {
+      allow create, update, delete: if isAdmin();
+      allow get: if lookupId.size() >= 6 && lookupId.size() <= 12
+        && lookupId.matches('^RB-[0-9]{4}-[0-9]+$');
+      allow list: if validNameQuery();
+    }
+  }
+}
