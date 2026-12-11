@@ -6,7 +6,7 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage', 'functions/lib']),
+  globalIgnores(['dist', 'coverage', 'functions/lib', '.build-*', 'src/theme/broadside.d.ts', 'src/theme/broadside.variants.d.ts', 'src/theme/broadside.js']),
   {
     files: ['src/**/*.{ts,tsx,js,jsx}'],
     extends: [

@@ -1,16 +1,27 @@
-# React + Vite
+# RiceBowl Daily Kitchen
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Storefront + order tracker for a Jakarta home kitchen. React 19, Vite, TypeScript,
+Astryx components with a Hallmark "Broadside" theme, Firebase (Auth + Firestore, Spark plan).
+Shares its Firestore with the DonburiX Flutter app: see `docs/data-model.md`.
 
-Currently, two official plugins are available:
+## Develop
+```
+cp .env.example .env   # fill Firebase web config
+npm install
+npm run dev
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Verify
+```
+npm run lint && npm run typecheck
+npm test               # unit
+npm run coverage       # unit + 80% threshold
+npm run test:rules     # Firestore emulator: rules + integration (needs Java 21)
+npm run build
+```
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Layout
+- `src/shared` domain rules (ids, pricing, statuses, CSV, time). Pure, tested.
+- `src/lib` Firestore operations and formatting. Integration-tested on the emulator.
+- `src/hooks` React data hooks. `src/pages/public`, `src/pages/admin` screens.
+- `scripts/` Admin SDK ops (seed, migration). `docs/` data model and deploy runbook.

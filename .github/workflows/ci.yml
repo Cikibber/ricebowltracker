@@ -1,0 +1,33 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      # Build-time placeholders; the real config lives in the hosting env, not in CI.
+      VITE_FIREBASE_API_KEY: ci
+      VITE_FIREBASE_PROJECT_ID: demo-ricebowl
+      VITE_FIREBASE_APP_ID: ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run coverage
+      - run: npx firebase-tools@15 emulators:exec --only firestore --project demo-ricebowl "npx vitest run --project rules && node --test --test-concurrency=1 tests/donburix.rules.test.mjs"
+      - run: npm run build

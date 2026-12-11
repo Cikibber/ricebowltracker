@@ -44,3 +44,6 @@ firestore-debug.log
 *.pem
 *.key
 firebase-export-*/
+
+# Agent build check outputs
+.build-*/

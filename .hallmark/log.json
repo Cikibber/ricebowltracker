@@ -1,0 +1,32 @@
+[
+ {
+  "shape": "Narrative Workflow",
+  "theme": "broadside",
+  "axes": "light/display-condensed/warm",
+  "hero": "Stage",
+  "nav": "slab, sticky buy bar",
+  "footer": "mast",
+  "imagery": "photographs, user 2, duotone ink",
+  "photos": [
+   "ricebowl.png",
+   "lunch-catering.png"
+  ],
+  "entry": "none",
+  "fingerprint": "stage/offer-rows/steps/statement/particulars/mast",
+  "sections": [
+   "Hero",
+   "Offer rows (menu)",
+   "Steps (narrative stages)",
+   "Statement (DonburiX segera)",
+   "Rows (hours and ordering)",
+   "Footer"
+  ],
+  "signature": "Six Caps fitted RICE BOWL / DAPUR RUMAH / JAKARTA beside the plated bowl",
+  "waived": [
+   "44c"
+  ],
+  "prompt": "RiceBowl Daily Kitchen public landing and status pages, Jakarta home kitchen, order via WhatsApp",
+  "date": "2026-12-11",
+  "mode": "build"
+ }
+]
