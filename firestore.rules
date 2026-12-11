@@ -58,10 +58,21 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ─── DonburiX (customer app, Google sign-in) ───────────────────────
-    // Owned by the DonburiX app contract: tests/donburix.rules.test.mjs.
+    // ─── DonburiX (customer app, Google sign-in) — BEGIN BLOCK ─────────
     function signedIn() {
       return request.auth != null;
+    }
+    // Customer writes need a Google account: email/password sign-up is
+    // public, so a password account must never be able to order.
+    function customer() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true;
+    }
+    // Today's date in WIB (UTC+7) as yyyymmdd, e.g. 20261211.
+    function wibDay() {
+      let t = request.time + duration.value(7, 'h');
+      return t.year() * 10000 + t.month() * 100 + t.day();
     }
     function orderPath(id) {
       return /databases/$(database)/documents/orders/$(id);
@@ -70,18 +81,17 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
-    // ponytail: totalAmount is bounded but not re-priced against ingredients;
-    // admin confirms the amount at payment. Re-price in rules or a Function if abused.
     function validDonburixOrder(docId) {
       let d = request.resource.data;
       let parts = docId.split('-');
-      return signedIn()
+      return customer()
         && docId.matches('^DX-[0-9]{8}-[0-9]{3}$')
+        && int(parts[1]) == wibDay()
         && d.keys().hasOnly(['orderId', 'source', 'userId', 'customerName',
              'customerNameLower', 'customerEmail', 'orderType', 'items',
-             'totalAmount', 'paymentStatus', 'orderStatus', 'spiceLevel',
-             'deliveryNotes', 'discountCode', 'estimatedMinutes', 'arrived',
-             'createdAt', 'updatedAt'])
+             'stockUse', 'totalAmount', 'paymentStatus', 'orderStatus',
+             'spiceLevel', 'deliveryNotes', 'discountCode', 'estimatedMinutes',
+             'arrived', 'createdAt', 'updatedAt'])
         && d.orderId == docId
         && d.source == 'donburix'
         && d.userId == request.auth.uid
@@ -91,6 +101,10 @@ service cloud.firestore {
         && d.customerNameLower == d.customerName.lower()
         && d.orderType in ['takeaway', 'dineIn']
         && d.items is list && d.items.size() >= 1 && d.items.size() <= 20
+        // {ingredientId: portions}; each ingredient write must match it.
+        && d.stockUse is map && d.stockUse.size() >= 1 && d.stockUse.size() <= 12
+        // ponytail: client-computed total; the tracker shows it unverified
+        // until payment is marked. A Cloud Function would price it.
         && d.totalAmount is int && d.totalAmount > 0 && d.totalAmount <= 5000000
         && d.paymentStatus == 'Unpaid'
         && d.orderStatus == 'Pending'
@@ -99,32 +113,34 @@ service cloud.firestore {
         && d.estimatedMinutes >= 0 && d.estimatedMinutes <= 60
         && d.createdAt == request.time
         && d.updatedAt == request.time
+        // The number must be the one this same write reserves.
         && getAfter(/databases/$(database)/documents/donburixCounters/$(parts[1])).data.seq
              == int(parts[2]);
     }
 
-    function customerCancel() {
-      return signedIn()
+    function ownDonburixOrder() {
+      return customer()
         && resource.data.source == 'donburix'
         && resource.data.userId == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function customerCancel() {
+      return ownDonburixOrder()
         && resource.data.orderStatus == 'Pending'
         && request.resource.data.orderStatus == 'Cancelled'
-        && request.resource.data.updatedAt == request.time
         && changed().hasOnly(['orderStatus', 'updatedAt']);
     }
 
-    // ponytail: geofence distance checked on the phone only.
+    // Takeaway "I'm here": only raises a flag for the kitchen; staff still
+    // move the order to Cooking. ponytail: distance is checked on the phone.
     function customerArrive() {
-      return signedIn()
-        && resource.data.source == 'donburix'
-        && resource.data.userId == request.auth.uid
+      return ownDonburixOrder()
         && resource.data.orderType == 'takeaway'
         && resource.data.orderStatus == 'Pending'
         && resource.data.arrived == false
         && request.resource.data.arrived == true
-        && request.resource.data.orderStatus == 'Cooking'
-        && request.resource.data.updatedAt == request.time
-        && changed().hasOnly(['arrived', 'orderStatus', 'updatedAt']);
+        && changed().hasOnly(['arrived', 'updatedAt']);
     }
 
     match /orders/{docId} {
@@ -140,10 +156,13 @@ service cloud.firestore {
       }
     }
 
+    // DX-YYYYMMDD-NNN, today's WIB date only. Each step is +1 and must
+    // create the matching order in the same transaction.
     match /donburixCounters/{day} {
       allow read: if signedIn();
-      allow create, update: if signedIn()
+      allow create, update: if customer()
         && day.matches('^[0-9]{8}$')
+        && int(day) == wibDay()
         && request.resource.data.keys().hasOnly(['seq', 'lastOrderId', 'updatedAt'])
         && request.resource.data.seq == (resource == null ? 1 : resource.data.seq + 1)
         && request.resource.data.seq <= 999
@@ -154,34 +173,47 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ponytail: amount capped per write, not tied to exact portions.
+    // Stock moves only by exactly the portions the customer's own order
+    // records in stockUse: down when it is created, back up when it is
+    // cancelled. Stock never exceeds maxStock (admin-set, default 500).
+    // ponytail: rules cannot loop over stockUse, so an order could record
+    // an ingredient it never reserved and release it on cancel; maxStock
+    // bounds that. App Check + a Cloud Function would close it fully.
     function stockStep() {
       return resource.data.stock - request.resource.data.stock;
     }
-    function stockReservation() {
-      let oid = request.resource.data.lastOrderId;
-      return signedIn()
+    function stockShape() {
+      return customer()
         && changed().hasOnly(['stock', 'lastOrderId'])
         && request.resource.data.stock is int
         && request.resource.data.stock >= 0
-        && stockStep() >= 1 && stockStep() <= 50
-        && !exists(orderPath(oid))
-        && getAfter(orderPath(oid)).data.userId == request.auth.uid;
+        && request.resource.data.stock <= resource.data.get('maxStock', 500);
     }
-    function stockRelease() {
+    function stockReservation(id) {
       let oid = request.resource.data.lastOrderId;
-      return signedIn()
-        && changed().hasOnly(['stock', 'lastOrderId'])
-        && request.resource.data.stock is int
-        && stockStep() <= -1 && stockStep() >= -50
-        && get(orderPath(oid)).data.userId == request.auth.uid
-        && get(orderPath(oid)).data.orderStatus == 'Pending'
-        && getAfter(orderPath(oid)).data.orderStatus == 'Cancelled';
+      let order = getAfter(orderPath(oid)).data;
+      return stockShape()
+        && !exists(orderPath(oid))
+        && order.userId == request.auth.uid
+        && id in order.stockUse
+        && stockStep() == order.stockUse[id]
+        && stockStep() >= 1 && stockStep() <= 50;
+    }
+    function stockRelease(id) {
+      let oid = request.resource.data.lastOrderId;
+      let order = get(orderPath(oid)).data;
+      return stockShape()
+        && order.userId == request.auth.uid
+        && order.orderStatus == 'Pending'
+        && getAfter(orderPath(oid)).data.orderStatus == 'Cancelled'
+        && id in order.stockUse
+        && stockStep() == -order.stockUse[id];
     }
     match /ingredients/{id} {
       allow read: if true;
-      allow update: if stockReservation() || stockRelease() || isAdmin();
+      allow update: if stockReservation(id) || stockRelease(id) || isAdmin();
       allow create, delete: if isAdmin();
     }
+    // ─── DonburiX — END BLOCK ──────────────────────────────────────────
   }
 }

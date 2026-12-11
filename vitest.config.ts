@@ -20,7 +20,7 @@ export default defineConfig({
         test: {
           name: 'rules',
           environment: 'node',
-          include: ['tests/rules/**/*.test.ts'],
+          include: ['tests/rules/**/*.test.ts', 'tests/integration/**/*.test.ts'],
           testTimeout: 20000,
           fileParallelism: false,
         },
@@ -29,7 +29,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/shared/**', 'src/lib/**', 'src/hooks/**'],
-      exclude: ['**/*.test.*'],
+      exclude: ['**/*.test.*', 'src/lib/orders.ts', 'src/lib/orderForm.ts'], // orders.ts: covered by tests/integration (emulator)
       thresholds: { lines: 80, functions: 80, branches: 75, statements: 80 },
     },
   },

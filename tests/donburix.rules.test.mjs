@@ -11,7 +11,10 @@ import {
 const ADMIN = 'admin-uid';
 const ALICE = { uid: 'alice', email: 'alice@example.com' };
 const BOB = { uid: 'bob', email: 'bob@example.com' };
-const DAY = '20261211';
+// Rules only accept today's date in WIB (UTC+7).
+const wib = new Date(Date.now() + 7 * 3600 * 1000);
+const DAY = `${wib.getUTCFullYear()}${String(wib.getUTCMonth() + 1).padStart(2, '0')}${String(wib.getUTCDate()).padStart(2, '0')}`;
+const google = (u) => ({ email: u.email, email_verified: true, firebase: { sign_in_provider: 'google.com' } });
 let env;
 
 before(async () => {
@@ -31,7 +34,7 @@ beforeEach(async () => {
   });
 });
 
-const customer = (u) => env.authenticatedContext(u.uid, { email: u.email }).firestore();
+const customer = (u, token = google(u)) => env.authenticatedContext(u.uid, token).firestore();
 const admin = () => env.authenticatedContext(ADMIN, { email: 'owner@example.com' }).firestore();
 
 function orderData(u, id, overrides = {}) {
@@ -43,7 +46,8 @@ function orderData(u, id, overrides = {}) {
     customerNameLower: 'alice',
     customerEmail: u.email,
     orderType: 'takeaway',
-    items: [{ menuItemId: 'donburix-bowl', name: 'Bowl: Nasi putih, Ayam teriyaki', qty: 1, price: 20000, ingredientIds: ['rice', 'chicken'], note: '' }],
+    items: [{ menuItemId: 'donburix-bowl', name: 'Bowl: Nasi putih, Ayam teriyaki', qty: 1, price: 20000, note: '' }],
+    stockUse: { rice: 1, chicken: 1 },
     totalAmount: 20000,
     paymentStatus: 'Unpaid',
     orderStatus: 'Pending',
@@ -170,13 +174,17 @@ describe('cancel, arrive, kitchen', () => {
     await assertFails(updateDoc(doc(customer(ALICE), 'orders', id), { orderStatus: 'Cancelled', updatedAt: serverTimestamp() }));
   });
 
-  test('takeaway customer marks arrived, kitchen starts cooking', async () => {
-    await assertSucceeds(updateDoc(doc(customer(ALICE), 'orders', id), { arrived: true, orderStatus: 'Cooking', updatedAt: serverTimestamp() }));
+  test('takeaway customer marks arrived; status stays Pending for the kitchen', async () => {
+    await assertSucceeds(updateDoc(doc(customer(ALICE), 'orders', id), { arrived: true, updatedAt: serverTimestamp() }));
+  });
+
+  test('arrive cannot move the order into Cooking (review #3)', async () => {
+    await assertFails(updateDoc(doc(customer(ALICE), 'orders', id), { arrived: true, orderStatus: 'Cooking', updatedAt: serverTimestamp() }));
   });
 
   test('dine-in order cannot use arrive', async () => {
     await seedOrder(ALICE, id, { orderType: 'dineIn' });
-    await assertFails(updateDoc(doc(customer(ALICE), 'orders', id), { arrived: true, orderStatus: 'Cooking', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(customer(ALICE), 'orders', id), { arrived: true, updatedAt: serverTimestamp() }));
   });
 
   test('customer cannot advance status or change the total', async () => {
@@ -194,6 +202,63 @@ describe('cancel, arrive, kitchen', () => {
   test('customer cannot edit the catalogue', async () => {
     await assertFails(updateDoc(doc(customer(ALICE), 'ingredients', 'rice'), { price: 1 }));
     await assertFails(setDoc(doc(customer(ALICE), 'ingredients', 'free'), { name: 'Free', price: 0, stock: 99 }));
+  });
+});
+
+describe('security review hardening', () => {
+  test('#1 password (email sign-up) account cannot order', async () => {
+    const db = customer(ALICE, { email: ALICE.email, email_verified: true, firebase: { sign_in_provider: 'password' } });
+    await assertFails(checkout(db, ALICE));
+  });
+
+  test('#1 unverified email cannot order', async () => {
+    const db = customer(ALICE, { email: ALICE.email, email_verified: false, firebase: { sign_in_provider: 'google.com' } });
+    await assertFails(checkout(db, ALICE));
+  });
+
+  test('#1 counter for another day is rejected', async () => {
+    const db = customer(ALICE);
+    const id = 'DX-20991231-001';
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'donburixCounters', '20991231'), { seq: 1, lastOrderId: id, updatedAt: serverTimestamp() });
+    batch.set(doc(db, 'orders', id), orderData(ALICE, id));
+    batch.update(doc(db, 'ingredients', 'rice'), { stock: 19, lastOrderId: id });
+    batch.update(doc(db, 'ingredients', 'chicken'), { stock: 11, lastOrderId: id });
+    await assertFails(batch.commit());
+  });
+
+  test('#2 reservation must equal stockUse exactly', async () => {
+    await assertFails(checkout(customer(ALICE), ALICE, { stock: { rice: 10, chicken: 11 } }));
+  });
+
+  test('#2 reservation of an ingredient not in stockUse is rejected', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'ingredients', 'egg'), { name: 'Telur', category: 'addon', price: 3000, stock: 10 });
+    });
+    await assertFails(checkout(customer(ALICE), ALICE, { stock: { rice: 19, chicken: 11, egg: 9 } }));
+  });
+
+  test('#2 cancel releases exactly stockUse, not more', async () => {
+    const id = `DX-${DAY}-001`;
+    await seedOrder(ALICE, id);
+    const db = customer(ALICE);
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'orders', id), { orderStatus: 'Cancelled', updatedAt: serverTimestamp() });
+    batch.update(doc(db, 'ingredients', 'rice'), { stock: 70, lastOrderId: id });
+    await assertFails(batch.commit());
+  });
+
+  test('#2 release cannot push stock above maxStock', async () => {
+    const id = `DX-${DAY}-001`;
+    await seedOrder(ALICE, id);
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'ingredients', 'rice'), { name: 'Nasi putih', category: 'base', price: 6000, stock: 20, maxStock: 20 });
+    });
+    const db = customer(ALICE);
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'orders', id), { orderStatus: 'Cancelled', updatedAt: serverTimestamp() });
+    batch.update(doc(db, 'ingredients', 'rice'), { stock: 21, lastOrderId: id });
+    await assertFails(batch.commit());
   });
 });
 
