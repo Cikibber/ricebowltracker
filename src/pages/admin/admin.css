@@ -1,6 +1,6 @@
 /* The Astryx theme scopes its tokens to the <Theme> element, so that element
    paints the page instead of body (which cannot read them). */
-[data-astryx-theme='broadside'] {
+[data-astryx-theme='enamel'] {
   min-height: 100dvh;
   background: var(--color-background-body);
   color: var(--color-text-primary);

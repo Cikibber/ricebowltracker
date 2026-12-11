@@ -1,7 +1,7 @@
 # RiceBowl Daily Kitchen
 
 Storefront + order tracker for a Jakarta home kitchen. React 19, Vite, TypeScript,
-Astryx components with a Hallmark "Broadside" theme, Firebase (Auth + Firestore, Spark plan).
+Astryx components with the "enamel" theme (src/theme/enamel.ts), matching the storefront, Firebase (Auth + Firestore, Spark plan).
 Shares its Firestore with the DonburiX Flutter app: see `docs/data-model.md`.
 
 ## Develop

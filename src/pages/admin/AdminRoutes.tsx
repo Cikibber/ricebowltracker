@@ -1,10 +1,10 @@
 import '@astryxdesign/core/reset.css';
 import '@astryxdesign/core/astryx.css';
-import '../../theme/broadside.css';
+import '../../theme/enamel.css';
 import './admin.css';
 import { lazy, type ReactNode } from 'react';
 import { Theme } from '@astryxdesign/core/theme';
-import { broadsideTheme } from '../../theme/broadside.js';
+import { enamelTheme } from '../../theme/enamel.js';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from '../../hooks/useAuth';
 
@@ -27,7 +27,7 @@ function RequireAdmin({ children }: { children: ReactNode }) {
 /** Everything under /admin. Loaded lazily, so Firebase Auth stays off the storefront. */
 export default function AdminRoutes() {
   return (
-    <Theme theme={broadsideTheme} mode="light">
+    <Theme theme={enamelTheme} mode="light">
     <AuthProvider>
       <Routes>
         <Route path="login" element={<LoginPage />} />
