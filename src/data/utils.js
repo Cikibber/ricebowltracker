@@ -25,6 +25,16 @@ export function generateOrderId(date, sequenceNumber) {
 }
 
 // ═══════════════════════════════════════════
+// STATUS: shared with the DonburiX app (Ready, Cancelled come from it)
+// ═══════════════════════════════════════════
+export const ORDER_STATUSES = ['Pending', 'Cooking', 'Ready', 'Delivered', 'Cancelled'];
+
+/** Cancelled orders are kept for the record but never count as sales. */
+export function countsAsRevenue(order) {
+  return order?.orderStatus !== 'Cancelled';
+}
+
+// ═══════════════════════════════════════════
 // CHART: Build weekly data from orders
 // ═══════════════════════════════════════════
 export function getWeeklyChartData(orders) {
@@ -34,7 +44,7 @@ export function getWeeklyChartData(orders) {
     const dateStr = date.format('YYYY-MM-DD');
     const dayLabel = date.format('ddd');
 
-    const dayOrders = (orders || []).filter((o) => {
+    const dayOrders = (orders || []).filter(countsAsRevenue).filter((o) => {
       const created = o.createdAt instanceof Date
         ? o.createdAt
         : o.createdAt?.toDate?.() || o.createdAt;

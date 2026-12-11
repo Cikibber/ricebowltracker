@@ -39,7 +39,7 @@ import {
 import { useOrders } from '../hooks/useOrders';
 import { useMenu } from '../hooks/useMenu';
 import PaymentBadge from '../components/PaymentBadge';
-import { formatCurrency } from '../data/utils';
+import { formatCurrency, ORDER_STATUSES, countsAsRevenue } from '../data/utils';
 import dayjs from 'dayjs';
 
 // ─────────────────────────────────────────
@@ -283,7 +283,7 @@ export default function OrderManagementPage() {
     });
   }
 
-  const totalFilteredRevenue = filteredOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+  const totalFilteredRevenue = filteredOrders.filter(countsAsRevenue).reduce((sum, o) => sum + (o.totalAmount || 0), 0);
 
   // Handle date filter change (range picker returns [start, end])
   const handleDateFilterChange = (val) => {
@@ -587,7 +587,7 @@ export default function OrderManagementPage() {
               />
               <Select
                 label="Order Status"
-                data={['Pending', 'Cooking', 'Delivered']}
+                data={ORDER_STATUSES}
                 styles={darkInputStyles}
                 {...form.getInputProps('orderStatus')}
               />
@@ -1017,7 +1017,7 @@ export default function OrderManagementPage() {
                 <Select
                   value={order.orderStatus || 'Pending'}
                   onChange={(val) => handleStatusChange(order, val)}
-                  data={['Pending', 'Cooking', 'Delivered']}
+                  data={ORDER_STATUSES}
                   size="xs"
                   variant="filled"
                   checkIconPosition="right"

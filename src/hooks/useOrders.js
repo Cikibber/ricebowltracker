@@ -5,7 +5,7 @@ import {
   where, orderBy, startAfter,
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { normalizeOrder, generateOrderId } from '../data/utils';
+import { normalizeOrder, generateOrderId, countsAsRevenue } from '../data/utils';
 import dayjs from 'dayjs';
 
 const LIVE_WINDOW_DAYS = 30;
@@ -201,7 +201,7 @@ export function useOrders(initialAllTime = false) {
   // Defaults to the currently loaded set; pass filteredOrders to match the view.
   // ───────────────────────────────────────
   const markAllAsPaid = async (targets = orders) => {
-    const unpaid = targets.filter((o) => o.paymentStatus === 'Unpaid');
+    const unpaid = targets.filter((o) => o.paymentStatus === 'Unpaid' && countsAsRevenue(o));
     if (unpaid.length === 0) return 0;
     const CHUNK = 250; // 2 writes per order — stay under the 500-write batch limit
     for (let i = 0; i < unpaid.length; i += CHUNK) {
@@ -264,13 +264,14 @@ export function useOrders(initialAllTime = false) {
     const now = dayjs();
     const startOfToday = now.startOf('day');
     const startOfWeek = now.startOf('week');
+    const sales = orders.filter(countsAsRevenue);
 
-    const todayOrders = orders.filter((o) => {
+    const todayOrders = sales.filter((o) => {
       const d = dayjs(o.createdAt);
       return d.isAfter(startOfToday) || d.isSame(startOfToday);
     });
 
-    const weekOrders = orders.filter((o) => {
+    const weekOrders = sales.filter((o) => {
       const d = dayjs(o.createdAt);
       return d.isAfter(startOfWeek) || d.isSame(startOfWeek);
     });
@@ -280,8 +281,8 @@ export function useOrders(initialAllTime = false) {
       todayRevenue: todayOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0),
       weekOrderCount: weekOrders.length,
       weekRevenue: weekOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0),
-      unpaidCount: orders.filter((o) => o.paymentStatus === 'Unpaid').length,
-      paidCount: orders.filter((o) => o.paymentStatus === 'Paid').length,
+      unpaidCount: sales.filter((o) => o.paymentStatus === 'Unpaid').length,
+      paidCount: sales.filter((o) => o.paymentStatus === 'Paid').length,
       loadedTotal: orders.length,
       historyCount: historyOrders.length,
       windowLabel: allTime

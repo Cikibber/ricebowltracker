@@ -28,3 +28,19 @@ ServiceAccountKey.json
 *.sw?
 
 .firebase/
+
+# Service-account keys (any naming)
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Test/coverage output
+coverage/
+firebase-debug.log
+firestore-debug.log
+
+# More secret shapes
+.env.*
+!.env.example
+*.pem
+*.key
+firebase-export-*/

@@ -1,6 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
     // Admin = signed in AND listed in /admins/{uid}. Being signed in alone is
     // not enough: email sign-up is public and DonburiX customers use Google.
     function isAdmin() {
@@ -8,44 +9,179 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
-    // Allowlist is managed from the Firebase console / admin script only.
+    function isSelf(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Allowlist is managed from the Firebase console / Admin SDK only.
     match /admins/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+      allow read: if isSelf(uid);
       allow write: if false;
     }
 
-    // Rules can only see limit/offset/orderBy, not where-filters, so the old
-    // filters check always denied and public name search never worked.
-    // ponytail: limit 5 slows scraping but cursors can still page through
-    // lookups; move search behind a Cloud Function if that ever matters.
-    function validNameQuery() {
-      return request.query.limit <= 5;
-    }
-
-    // Menu: public read, admin write
+    // Menu & store settings: public read (web + app), admin write.
     match /menu/{menuId} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    // Orders: admin only (both live + history listeners and all writes)
-    match /orders/{docId} {
-      allow read, write: if isAdmin();
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
 
-    // Daily order-ID counters: admin only
+    // Tracker (web admin) daily RB-series counter.
     match /orderCounters/{dayKey} {
       allow read, write: if isAdmin();
     }
 
-    // Public lookup: safe display fields only, throttled
-    // - Single Ref # fetch (RB-MMDD-NNN, enforced by size + pattern in get())
-    // - Name prefix search, max 5 rows, no paging/cursors/ordering
+    // Public status lookup. Doc id = <Ref #>-<8-char random code>, e.g. RB-261211-007-K7QM2PXA.
+    // ~40-bit code + get-only (no list): not enumerable. App Check adds throttling.
+    // Keep this regex in sync with LOOKUP_KEY_PATTERN in src/shared/orderId.ts.
     match /publicOrderLookups/{lookupId} {
-      allow create, update, delete: if isAdmin();
-      allow get: if lookupId.size() >= 6 && lookupId.size() <= 12
-        && lookupId.matches('^RB-[0-9]{4}-[0-9]+$');
-      allow list: if validNameQuery();
+      allow get: if lookupId.matches('^RB-([0-9]{4}|[0-9]{6})-[0-9]{3,5}-[A-HJKMNP-Z2-9]{8}$');
+      allow list, write: if isAdmin();
+    }
+
+    function validProfile(d) {
+      return d.keys().hasOnly(['name', 'phone', 'address', 'fcmTokens', 'updatedAt'])
+        && (!('name' in d) || (d.name is string && d.name.size() <= 80))
+        && (!('phone' in d) || (d.phone is string && d.phone.size() <= 20))
+        && (!('address' in d) || (d.address is string && d.address.size() <= 300))
+        && (!('fcmTokens' in d) || (d.fcmTokens is list && d.fcmTokens.size() <= 10));
+    }
+
+    // Customer profile (optional; Flutter currently writes name/email onto orders).
+    match /users/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+      allow create, update: if isSelf(uid) && validProfile(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // ─── DonburiX (customer app, Google sign-in) ───────────────────────
+    // Owned by the DonburiX app contract: tests/donburix.rules.test.mjs.
+    function signedIn() {
+      return request.auth != null;
+    }
+    function orderPath(id) {
+      return /databases/$(database)/documents/orders/$(id);
+    }
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // ponytail: totalAmount is bounded but not re-priced against ingredients;
+    // admin confirms the amount at payment. Re-price in rules or a Function if abused.
+    function validDonburixOrder(docId) {
+      let d = request.resource.data;
+      let parts = docId.split('-');
+      return signedIn()
+        && docId.matches('^DX-[0-9]{8}-[0-9]{3}$')
+        && d.keys().hasOnly(['orderId', 'source', 'userId', 'customerName',
+             'customerNameLower', 'customerEmail', 'orderType', 'items',
+             'totalAmount', 'paymentStatus', 'orderStatus', 'spiceLevel',
+             'deliveryNotes', 'discountCode', 'estimatedMinutes', 'arrived',
+             'createdAt', 'updatedAt'])
+        && d.orderId == docId
+        && d.source == 'donburix'
+        && d.userId == request.auth.uid
+        && d.customerEmail == request.auth.token.email
+        && d.customerName is string
+        && d.customerName.size() >= 1 && d.customerName.size() <= 80
+        && d.customerNameLower == d.customerName.lower()
+        && d.orderType in ['takeaway', 'dineIn']
+        && d.items is list && d.items.size() >= 1 && d.items.size() <= 20
+        && d.totalAmount is int && d.totalAmount > 0 && d.totalAmount <= 5000000
+        && d.paymentStatus == 'Unpaid'
+        && d.orderStatus == 'Pending'
+        && d.arrived == false
+        && d.estimatedMinutes is int
+        && d.estimatedMinutes >= 0 && d.estimatedMinutes <= 60
+        && d.createdAt == request.time
+        && d.updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/donburixCounters/$(parts[1])).data.seq
+             == int(parts[2]);
+    }
+
+    function customerCancel() {
+      return signedIn()
+        && resource.data.source == 'donburix'
+        && resource.data.userId == request.auth.uid
+        && resource.data.orderStatus == 'Pending'
+        && request.resource.data.orderStatus == 'Cancelled'
+        && request.resource.data.updatedAt == request.time
+        && changed().hasOnly(['orderStatus', 'updatedAt']);
+    }
+
+    // ponytail: geofence distance checked on the phone only.
+    function customerArrive() {
+      return signedIn()
+        && resource.data.source == 'donburix'
+        && resource.data.userId == request.auth.uid
+        && resource.data.orderType == 'takeaway'
+        && resource.data.orderStatus == 'Pending'
+        && resource.data.arrived == false
+        && request.resource.data.arrived == true
+        && request.resource.data.orderStatus == 'Cooking'
+        && request.resource.data.updatedAt == request.time
+        && changed().hasOnly(['arrived', 'orderStatus', 'updatedAt']);
+    }
+
+    match /orders/{docId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create: if validDonburixOrder(docId) || isAdmin();
+      allow update: if customerCancel() || customerArrive() || isAdmin();
+      allow delete: if isAdmin();
+
+      // Status/payment audit trail written by the tracker.
+      match /events/{eventId} {
+        allow read, write: if isAdmin();
+      }
+    }
+
+    match /donburixCounters/{day} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && day.matches('^[0-9]{8}$')
+        && request.resource.data.keys().hasOnly(['seq', 'lastOrderId', 'updatedAt'])
+        && request.resource.data.seq == (resource == null ? 1 : resource.data.seq + 1)
+        && request.resource.data.seq <= 999
+        && request.resource.data.lastOrderId.split('-')[1] == day
+        && int(request.resource.data.lastOrderId.split('-')[2]) == request.resource.data.seq
+        && !exists(orderPath(request.resource.data.lastOrderId))
+        && existsAfter(orderPath(request.resource.data.lastOrderId));
+      allow delete: if isAdmin();
+    }
+
+    // ponytail: amount capped per write, not tied to exact portions.
+    function stockStep() {
+      return resource.data.stock - request.resource.data.stock;
+    }
+    function stockReservation() {
+      let oid = request.resource.data.lastOrderId;
+      return signedIn()
+        && changed().hasOnly(['stock', 'lastOrderId'])
+        && request.resource.data.stock is int
+        && request.resource.data.stock >= 0
+        && stockStep() >= 1 && stockStep() <= 50
+        && !exists(orderPath(oid))
+        && getAfter(orderPath(oid)).data.userId == request.auth.uid;
+    }
+    function stockRelease() {
+      let oid = request.resource.data.lastOrderId;
+      return signedIn()
+        && changed().hasOnly(['stock', 'lastOrderId'])
+        && request.resource.data.stock is int
+        && stockStep() <= -1 && stockStep() >= -50
+        && get(orderPath(oid)).data.userId == request.auth.uid
+        && get(orderPath(oid)).data.orderStatus == 'Pending'
+        && getAfter(orderPath(oid)).data.orderStatus == 'Cancelled';
+    }
+    match /ingredients/{id} {
+      allow read: if true;
+      allow update: if stockReservation() || stockRelease() || isAdmin();
+      allow create, delete: if isAdmin();
     }
   }
 }
