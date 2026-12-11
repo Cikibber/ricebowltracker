@@ -28,7 +28,7 @@ function Hero({ phone }: { phone: string }) {
           {!phone && <p className="rb-note">{NO_WA_NUMBER}</p>}
         </div>
         <figure className="rb-hero__photo rb-frame" data-slot="hero" data-alt="Ricebowl dari dapur, utuh dan dari samping">
-          <img src="/ricebowl.png" width={1024} height={1024} alt="Ricebowl dengan lauk harian" fetchPriority="high" decoding="async" />
+          <img src="/menu/ricebowl.webp" width={1200} height={1200} alt="Ricebowl dengan lauk harian" fetchPriority="high" decoding="async" />
         </figure>
       </div>
     </section>

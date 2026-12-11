@@ -94,10 +94,10 @@ describe('LandingPage menu states', () => {
     renderPage();
     const menu = menuSection();
     const imgs = within(menu).getAllByRole('img');
-    expect(imgs[0]).toHaveAttribute('src', '/ricebowl.png');
+    expect(imgs[0]).toHaveAttribute('src', '/menu/ricebowl.webp');
     expect(imgs[1]).toHaveAttribute('src', '/menu-images/missing.png');
     fireEvent.error(imgs[1] as HTMLElement);
-    expect(imgs[1]).toHaveAttribute('src', '/lunch-catering.png');
+    expect(imgs[1]).toHaveAttribute('src', '/menu/lunch-catering.webp');
   });
 });
 

@@ -21,11 +21,11 @@ export const NO_WA_NUMBER = 'Nomor WhatsApp belum diatur. Pemesanan dibuka setel
 export const GREETING = 'Halo RiceBowl Daily Kitchen, saya mau pesan.';
 
 const PHOTO_BY_KEYWORD: ReadonlyArray<[RegExp, string]> = [
-  [/breakfast|sarapan/i, '/breakfast-catering.png'],
-  [/lunch|catering|katering/i, '/lunch-catering.png'],
+  [/breakfast|sarapan/i, '/menu/breakfast-catering.webp'],
+  [/lunch|catering|katering/i, '/menu/lunch-catering.webp'],
 ];
 
 /** The photo in public/ that matches an item name; Ricebowl is the default. */
 export function fallbackPhoto(name: string): string {
-  return PHOTO_BY_KEYWORD.find(([re]) => re.test(name))?.[1] ?? '/ricebowl.png';
+  return PHOTO_BY_KEYWORD.find(([re]) => re.test(name))?.[1] ?? '/menu/ricebowl.webp';
 }
