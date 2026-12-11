@@ -3,13 +3,13 @@ import type { MenuItem } from '../../hooks/useMenu';
 import { formatRupiah } from '../../lib/format';
 import { orderMessage } from '../../lib/whatsapp';
 import { OrderAction } from './Masthead';
-import { fallbackPhoto } from './publicCopy';
+import { fallbackPhoto, menuPhotoSrc } from './publicCopy';
 
 const PHOTO_SIZE = 1024;
 
 function MenuPhoto({ item }: { item: MenuItem }) {
   const fallback = fallbackPhoto(item.name);
-  const [src, setSrc] = useState(item.imagePath || fallback);
+  const [src, setSrc] = useState(() => menuPhotoSrc(item.imagePath, item.name));
   return (
     <figure className="rb-menu__photo rb-frame" data-slot={`menu-${item.id}`} data-alt={`${item.name}, foto dari dapur`}>
       <img

@@ -45,7 +45,7 @@ const renderAt = (url = '/status') =>
 
 async function submit(ref: string, code: string) {
   const user = userEvent.setup();
-  await user.type(screen.getByLabelText(/ref/i), ref);
+  await user.type(screen.getByLabelText(/nomor pesanan/i), ref);
   await user.type(screen.getByLabelText(/kode/i), code);
   await user.click(screen.getByRole('button', { name: /cek status/i }));
 }
@@ -64,7 +64,7 @@ describe('StatusPage', () => {
 
   it('shows the empty form when the URL has no ref and code', () => {
     renderAt();
-    expect(screen.getByLabelText(/ref/i)).toHaveAttribute('placeholder', 'RB-261211-007');
+    expect(screen.getByLabelText(/nomor pesanan/i)).toHaveAttribute('placeholder', 'RB-261211-007');
     expect(screen.getByLabelText(/kode/i)).toHaveAttribute('maxlength', '8');
     expect(fetchPublicOrder).not.toHaveBeenCalled();
   });

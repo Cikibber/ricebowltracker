@@ -29,3 +29,12 @@ const PHOTO_BY_KEYWORD: ReadonlyArray<[RegExp, string]> = [
 export function fallbackPhoto(name: string): string {
   return PHOTO_BY_KEYWORD.find(([re]) => re.test(name))?.[1] ?? '/menu/ricebowl.webp';
 }
+
+/** The first seeded menu docs point at the root PNGs; serve their WebP copies. */
+const LEGACY_PHOTO = /^\/(ricebowl|lunch-catering|breakfast-catering)\.png$/;
+
+/** The photo to show first for a menu item. */
+export function menuPhotoSrc(imagePath: string, name: string): string {
+  if (!imagePath) return fallbackPhoto(name);
+  return imagePath.replace(LEGACY_PHOTO, '/menu/$1.webp');
+}

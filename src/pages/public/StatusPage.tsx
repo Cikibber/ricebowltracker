@@ -36,13 +36,13 @@ function Feedback({ view }: { view: View }) {
     case 'invalid':
       return (
         <p role="alert" className="rb-status__msg">
-          Format belum cocok. Ref # seperti RB-261211-007, kode 8 huruf dan angka.
+          Format belum cocok. Nomor pesanan seperti RB-261211-007, kodenya 8 huruf dan angka.
         </p>
       );
     case 'not-found':
       return (
         <p role="alert" className="rb-status__msg">
-          Pesanan tidak ditemukan. Periksa lagi Ref # dan kode dari pesan admin.
+          Pesanan tidak ditemukan. Periksa lagi nomor pesanan dan kode dari pesan admin.
         </p>
       );
     case 'error':
@@ -99,11 +99,11 @@ export default function StatusPage() {
           <div className="rb-container rb-status-band__grid">
             <div>
               <h1 id="rb-status-head" className="rb-status-h">Cek status pesanan</h1>
-              <p className="lead">Ref # dan kode ada di pesan WhatsApp dari admin.</p>
+              <p className="lead">Nomor pesanan dan kodenya ada di pesan WhatsApp dari admin.</p>
             </div>
             <form className="rb-form" onSubmit={handleSubmit}>
               <label className="rb-field">
-                <span>Ref #</span>
+                <span>Nomor pesanan</span>
                 <input
                   name="ref"
                   value={ref}

@@ -101,6 +101,14 @@ describe('LandingPage menu states', () => {
   });
 });
 
+describe('LandingPage menu photos', () => {
+  it('serves the WebP copy for the legacy root PNG paths', () => {
+    menuState.items = [item({ id: 'a', name: 'Ricebowl', imagePath: '/ricebowl.png' })];
+    renderPage();
+    expect(within(menuSection()).getByRole('img')).toHaveAttribute('src', '/menu/ricebowl.webp');
+  });
+});
+
 describe('LandingPage WhatsApp ordering', () => {
   it('links each available item to WhatsApp with the order message in a new tab', () => {
     menuState.items = [item({ id: 'a', name: 'Ricebowl', price: 15000 })];
