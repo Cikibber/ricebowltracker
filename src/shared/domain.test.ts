@@ -149,12 +149,16 @@ describe('order status machine (shared with DonburiX)', () => {
     expect(Object.values(ORDER_STATUS)).toEqual(['Pending', 'Cooking', 'Ready', 'Delivered', 'Cancelled']);
   });
 
-  it('allows corrections between open states, blocks leaving terminal states', () => {
+  it('allows corrections between open states and one step back out of a finished one', () => {
     expect(canTransition(ORDER_STATUS.PENDING, ORDER_STATUS.COOKING)).toBe(true);
     expect(canTransition(ORDER_STATUS.READY, ORDER_STATUS.COOKING)).toBe(true);
     expect(canTransition(ORDER_STATUS.COOKING, ORDER_STATUS.CANCELLED)).toBe(true);
     expect(canTransition(ORDER_STATUS.DELIVERED, ORDER_STATUS.PENDING)).toBe(false);
     expect(canTransition(ORDER_STATUS.CANCELLED, ORDER_STATUS.COOKING)).toBe(false);
+    expect(canTransition(ORDER_STATUS.DELIVERED, ORDER_STATUS.READY)).toBe(true);
+    expect(canTransition(ORDER_STATUS.CANCELLED, ORDER_STATUS.PENDING)).toBe(true);
+    // its stock is already back on sale
+    expect(canTransition(ORDER_STATUS.CANCELLED, ORDER_STATUS.PENDING, 'donburix')).toBe(false);
     expect(canTransition(ORDER_STATUS.PENDING, ORDER_STATUS.PENDING)).toBe(false);
   });
 
@@ -228,5 +232,14 @@ describe('buildPublicLookupFields', () => {
     });
     expect(out.customerName).toBe('Budi S.');
     expect(JSON.stringify(out)).not.toMatch(/6281|pagar|Santoso/);
+  });
+});
+
+describe('csv cells split by a semicolon locale', () => {
+  it('neutralises a formula hidden after a separator', () => {
+    expect(escapeCsvCell('a;=1+1')).toBe(`"a;'=1+1"`);
+    expect(escapeCsvCell('a\n@x')).toBe(`"a\n'@x"`);
+    expect(escapeCsvCell('x;"=1+1;')).toBe(`"x;""'=1+1;"`);
+    expect(escapeCsvCell('Budi; tidak pedas')).toBe('"Budi; tidak pedas"');
   });
 });

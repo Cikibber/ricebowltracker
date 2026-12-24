@@ -23,6 +23,8 @@ function Progress({ status }: { status: PublicOrder['orderStatus'] }) {
 }
 
 export function OrderResult({ order }: { order: PublicOrder }) {
+  // Delivery fee or discount: without this row the lines do not add up to the total.
+  const adjustment = order.totalAmount - order.items.reduce((sum, it) => sum + it.qty * it.price, 0);
   return (
     <section className="rb-section rb-section--last rb-order" aria-label={`Pesanan ${order.orderId}`}>
       <div className="rb-container rb-order__grid">
@@ -62,6 +64,12 @@ export function OrderResult({ order }: { order: PublicOrder }) {
               ))}
             </tbody>
             <tfoot>
+              {adjustment !== 0 && (
+                <tr>
+                  <th scope="row" colSpan={2}>{adjustment > 0 ? 'Ongkir / biaya lain' : 'Potongan'}</th>
+                  <td className="num">{formatRupiah(adjustment)}</td>
+                </tr>
+              )}
               <tr>
                 <th scope="row" colSpan={2}>
                   Total

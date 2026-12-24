@@ -100,6 +100,8 @@ service cloud.firestore {
         && d.customerName.size() >= 1 && d.customerName.size() <= 80
         && d.customerNameLower == d.customerName.lower()
         && d.orderType in ['takeaway', 'dineIn']
+        // Lines are not checked one by one: 20 of them exceed the 1000-expression limit.
+        // The tracker trims oversized item text when it reads the order.
         && d.items is list && d.items.size() >= 1 && d.items.size() <= 20
         // {ingredientId: portions}; each ingredient write must match it.
         && d.stockUse is map && d.stockUse.size() >= 1 && d.stockUse.size() <= 12
@@ -111,6 +113,10 @@ service cloud.firestore {
         && d.arrived == false
         && d.estimatedMinutes is int
         && d.estimatedMinutes >= 0 && d.estimatedMinutes <= 60
+        && d.get('spiceLevel', '') is string && d.get('spiceLevel', '').size() <= 40
+        && d.get('deliveryNotes', '') is string && d.get('deliveryNotes', '').size() <= 500
+        && (d.get('discountCode', null) == null
+             || (d.discountCode is string && d.discountCode.size() <= 40))
         && d.createdAt == request.time
         && d.updatedAt == request.time
         // The number must be the one this same write reserves.
@@ -128,6 +134,8 @@ service cloud.firestore {
     function customerCancel() {
       return ownDonburixOrder()
         && resource.data.orderStatus == 'Pending'
+        // Paid orders are cancelled by the owner, who also has to refund them.
+        && resource.data.paymentStatus == 'Unpaid'
         && request.resource.data.orderStatus == 'Cancelled'
         && changed().hasOnly(['orderStatus', 'updatedAt']);
     }

@@ -16,11 +16,13 @@ interface Props {
   draft: NewOrderDraft;
   priceBook: Readonly<Record<string, MenuPriceInfo>>;
   nameError: string;
+  /** Editing leaves status and payment to their own actions. */
+  isEdit: boolean;
   onChange: (patch: Partial<NewOrderDraft>) => void;
   onStep: (menuItemId: string, delta: number) => void;
 }
 
-export function NewOrderForm({ draft, priceBook, nameError, onChange, onStep }: Props) {
+export function OrderForm({ draft, priceBook, nameError, isEdit, onChange, onStep }: Props) {
   return (
     <Stack gap={4}>
       <TextInput
@@ -72,20 +74,20 @@ export function NewOrderForm({ draft, priceBook, nameError, onChange, onStep }: 
         maxLength={LIMITS.MAX_NOTES}
         isOptional
       />
-      <SegmentedControl
+      {!isEdit && <SegmentedControl
         label="Payment"
         value={draft.paymentStatus}
         onChange={(v) => onChange({ paymentStatus: v === 'Paid' ? 'Paid' : 'Unpaid' })}
       >
         <SegmentedControlItem value="Unpaid" label="Unpaid" />
         <SegmentedControlItem value="Paid" label="Paid" />
-      </SegmentedControl>
-      <Selector
+      </SegmentedControl>}
+      {!isEdit && <Selector
         label="Status"
         options={[...OPEN_STATUSES]}
         value={draft.orderStatus}
         onChange={(v) => onChange({ orderStatus: v ?? 'Pending' })}
-      />
+      />}
     </Stack>
   );
 }

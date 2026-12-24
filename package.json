@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:local": "vite --mode emulator",
+    "emulators": "firebase emulators:exec --only firestore,auth --project demo-ricebowl \"node scripts/seed-local.mjs && npm run dev:local\"",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",

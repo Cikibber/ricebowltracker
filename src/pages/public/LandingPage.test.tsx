@@ -160,4 +160,20 @@ describe('LandingPage store settings', () => {
     expect(within(region).getByText(/segera/i)).toBeInTheDocument();
     expect(within(region).queryByRole('link')).toBeNull();
   });
+
+  it('stops taking orders while the store is closed', () => {
+    menuState.items = [item({})];
+    storeState.settings = { isOpen: false, waNumber: '6281234567890', openHours: '', announcement: '' };
+    renderPage();
+    expect(screen.queryAllByRole('link', { name: /pesan.*whatsapp/i })).toHaveLength(0);
+    expect(screen.getAllByText(/Dapur sedang tutup/).length).toBeGreaterThan(0);
+  });
+
+  it('does not claim the number is missing while settings load', () => {
+    storeState.loading = true;
+    storeState.settings = { isOpen: true, waNumber: '', openHours: '', announcement: '' };
+    renderPage();
+    expect(screen.queryByText(/Nomor WhatsApp belum diatur\. Pemesanan/, { selector: 'p' })).not.toBeInTheDocument();
+    storeState.loading = false;
+  });
 });

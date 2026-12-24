@@ -8,7 +8,8 @@ Shares its Firestore with the DonburiX Flutter app: see `docs/data-model.md`.
 ```
 cp .env.example .env   # fill Firebase web config
 npm install
-npm run dev
+npm run dev            # uses the project in .env: the LIVE shop data
+npm run emulators      # safe: local emulators, sample orders, prints a login (needs Java 21)
 ```
 
 ## Verify

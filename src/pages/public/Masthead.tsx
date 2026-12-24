@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 import type { StoreSettings } from '../../hooks/useStoreSettings';
 import { waLink } from '../../lib/whatsapp';
-import { GREETING, NO_WA_NUMBER } from './publicCopy';
+import { GREETING, NO_WA_NUMBER, orderBlock } from './publicCopy';
 
 type OrderActionProps = {
   phone: string;
   message: string;
+  /** Reason ordering is off (closed, no number); shown as the button's tooltip. */
+  blocked: string;
   label: string;
   /** Accessible name when the visible label is shorter than the context needs. */
   ariaLabel?: string;
@@ -13,12 +15,12 @@ type OrderActionProps = {
 };
 
 /** WhatsApp order link, or a disabled button when the store has no number yet. */
-export function OrderAction({ phone, message, label, ariaLabel, variant = 'fill' }: OrderActionProps) {
+export function OrderAction({ phone, message, blocked, label, ariaLabel, variant = 'fill' }: OrderActionProps) {
   const className = variant === 'fill' ? 'rb-btn' : 'rb-btn rb-btn--frame';
-  const href = phone ? waLink(phone, message) : null;
+  const href = phone && !blocked ? waLink(phone, message) : null;
   if (!href) {
     return (
-      <button type="button" className={className} disabled aria-label={ariaLabel} title={NO_WA_NUMBER}>
+      <button type="button" className={className} disabled aria-label={ariaLabel} title={blocked || NO_WA_NUMBER}>
         {label}
       </button>
     );
@@ -60,7 +62,7 @@ export function Masthead({ settings, isLoading, showOrder = true }: MastheadProp
             Cek status
           </Link>
           {showOrder ? (
-            <OrderAction phone={settings.waNumber} message={GREETING} label="Pesan" ariaLabel="Pesan lewat WhatsApp" />
+            <OrderAction phone={settings.waNumber} blocked={orderBlock({ settings, isLoading })} message={GREETING} label="Pesan" ariaLabel="Pesan lewat WhatsApp" />
           ) : (
             <Link to="/#menu" className="rb-btn">
               Lihat menu

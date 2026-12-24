@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeOrder } from './fixtures';
-import { dayTotals, groupQueue, nextStatus, todaysOrders } from './queue';
+import { dayTotals, groupQueue, nextStatus, todaysOrders, receivedToday, unfinishedEarlier } from './queue';
 
 const NOW = new Date('2026-12-11T10:00:00Z'); // 17:00 Jakarta
 
@@ -42,12 +42,36 @@ describe('nextStatus', () => {
 });
 
 describe('dayTotals', () => {
-  it('bills non-cancelled orders and collects paid ones', () => {
+  it('bills every order that was not cancelled', () => {
     const orders = [
       makeOrder({ totalAmount: 10000, paymentStatus: 'Paid' }),
       makeOrder({ totalAmount: 20000 }),
       makeOrder({ totalAmount: 99000, orderStatus: 'Cancelled', paymentStatus: 'Paid' }),
     ];
-    expect(dayTotals(orders)).toEqual({ billed: 30000, collected: 10000, count: 2 });
+    expect(dayTotals(orders)).toEqual({ billed: 30000, count: 2 });
+  });
+});
+
+describe('across midnight', () => {
+  const NOW = new Date('2026-12-11T05:00:00Z'); // 12:00 WIB
+  const YESTERDAY = new Date('2026-12-10T12:00:00Z');
+
+  it('keeps yesterday\'s open orders in sight, oldest first, without finished ones', () => {
+    const older = makeOrder({ id: 'older', createdAt: new Date('2026-12-09T12:00:00Z') });
+    const ready = makeOrder({ id: 'ready', orderStatus: 'Ready', createdAt: YESTERDAY });
+    const done = makeOrder({ id: 'done', orderStatus: 'Delivered', createdAt: YESTERDAY });
+    const today = makeOrder({ id: 'today', createdAt: NOW });
+    expect(unfinishedEarlier([today, done, ready, older], NOW).map((o) => o.id)).toEqual(['older', 'ready']);
+  });
+
+  it('counts money by the day it was paid, not the day it was ordered', () => {
+    const paid = { paymentStatus: 'Paid', totalAmount: 1000 } as const;
+    const orders = [
+      makeOrder({ ...paid, createdAt: YESTERDAY, paidAt: NOW }),
+      makeOrder({ ...paid, createdAt: NOW, paidAt: YESTERDAY }),
+      makeOrder({ ...paid, createdAt: NOW, paidAt: null }),
+      makeOrder({ ...paid, createdAt: NOW, paidAt: NOW, orderStatus: 'Cancelled' }),
+    ];
+    expect(receivedToday(orders, NOW)).toBe(1000);
   });
 });

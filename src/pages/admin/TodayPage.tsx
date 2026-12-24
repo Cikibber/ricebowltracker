@@ -3,21 +3,21 @@ import { useToast } from '@astryxdesign/core/Toast';
 import { useOrders } from '../../hooks/useOrders';
 import { saveStoreSettings, useStoreSettings } from '../../hooks/useStoreSettings';
 import { DataRegion } from './components/DataRegion';
-import { createAudio } from './lib/beep';
 import { errorText } from './lib/orderMeta';
-import { dayTotals, groupQueue, todaysOrders } from './lib/queue';
+import { dayTotals, groupQueue, receivedToday, todaysOrders, unfinishedEarlier } from './lib/queue';
 import { useJakartaDay } from './lib/useJakartaDay';
 import { useOrderActions } from './lib/useOrderActions';
 import { useReceivables } from './lib/useReceivables';
 import { QueueBoard } from './today/QueueBoard';
 import { TodayHeader } from './today/TodayHeader';
-import { useNewOrderAlert } from './today/useNewOrderAlert';
+import { useNewOrderAlerts } from './today/NewOrderAlerts';
+import { OrderDrawer, type DrawerTask } from './orders/OrderDrawer';
 
 export default function TodayPage() {
-  const { live, loading, error } = useOrders();
-  const { settings, loading: isStoreLoading } = useStoreSettings();
+  const { orders, live, loading, error } = useOrders();
+  const { settings, loading: isStoreLoading, error: storeError } = useStoreSettings();
   const receivables = useReceivables();
-  const { busyId, changeStatus, togglePaid } = useOrderActions();
+  const { busyIds, changeStatus, togglePaid } = useOrderActions();
   const day = useJakartaDay();
   const { refresh: refreshReceivables } = receivables;
 
@@ -27,12 +27,14 @@ export default function TodayPage() {
     if (!loading) refreshReceivables();
   }, [live, loading, refreshReceivables]);
   const showToast = useToast();
-  const [audio, setAudio] = useState<AudioContext | null>(null);
-  const { newCount, markSeen } = useNewOrderAlert(live, !loading, audio);
+  const alerts = useNewOrderAlerts();
+  const [task, setTask] = useState<DrawerTask | null>(null);
 
   // `day` is a dependency so the queue rolls over at Jakarta midnight.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const today = useMemo(() => todaysOrders(live), [live, day]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const earlier = useMemo(() => unfinishedEarlier(live), [live, day]);
   const groups = useMemo(() => groupQueue(today), [today]);
 
   async function handleToggleOpen(next: boolean) {
@@ -43,33 +45,25 @@ export default function TodayPage() {
     }
   }
 
-  function handleToggleSound(next: boolean) {
-    if (!next) {
-      audio?.close().catch(() => undefined);
-      setAudio(null);
-      return;
-    }
-    const ctx = createAudio();
-    if (!ctx) showToast({ body: 'Sound is not supported in this browser.', type: 'error' });
-    setAudio(ctx);
-  }
-
   return (
     <>
       <TodayHeader
         totals={dayTotals(today)}
+        received={receivedToday(orders)}
         receivables={receivables}
         isOpen={settings.isOpen}
-        isStoreLoading={isStoreLoading}
+        isStoreLoading={isStoreLoading || storeError !== null}
         onToggleOpen={handleToggleOpen}
-        isSoundOn={audio !== null}
-        onToggleSound={handleToggleSound}
-        newCount={newCount}
-        onMarkSeen={markSeen}
+        isSoundOn={alerts.isSoundOn}
+        onToggleSound={alerts.toggleSound}
+        newCount={alerts.newCount}
+        onMarkSeen={alerts.markSeen}
+        onNewOrder={() => setTask({ kind: 'new' })}
       />
       <DataRegion isLoading={loading} error={error} isEmpty={false} emptyTitle="">
-        <QueueBoard groups={groups} busyId={busyId} onStatus={changeStatus} onTogglePaid={togglePaid} />
+        <QueueBoard groups={groups} earlier={earlier} busyIds={busyIds} onStatus={changeStatus} onTogglePaid={togglePaid} onOpen={setTask} />
       </DataRegion>
+      {task && <OrderDrawer task={task} onClose={() => setTask(null)} />}
     </>
   );
 }

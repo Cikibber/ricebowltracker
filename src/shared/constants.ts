@@ -35,9 +35,15 @@ export function isTerminal(status: OrderStatus): boolean {
   return TERMINAL.has(status);
 }
 
-/** Open orders may move to any other status (admins fix mistakes); finished ones are locked. */
-export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
-  return from !== to && !TERMINAL.has(from);
+/**
+ * Open orders may move to any other status (admins fix mistakes). A finished order has
+ * one way back, for a mis-tap: Delivered to Ready, or Cancelled to Pending. A cancelled
+ * DonburiX order stays cancelled, because its stock went back on sale.
+ */
+export function canTransition(from: OrderStatus, to: OrderStatus, source: OrderSource = ORDER_SOURCE.TRACKER): boolean {
+  if (from === ORDER_STATUS.DELIVERED) return to === ORDER_STATUS.READY;
+  if (from === ORDER_STATUS.CANCELLED) return to === ORDER_STATUS.PENDING && source === ORDER_SOURCE.TRACKER;
+  return from !== to;
 }
 
 /** Cancelled orders stay on record but never count as sales. */

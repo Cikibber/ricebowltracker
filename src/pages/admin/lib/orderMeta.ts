@@ -1,5 +1,5 @@
 import type { Order } from '../../../lib/orders';
-import { formatDateTime } from '../../../lib/format';
+import { formatTime } from '../../../lib/format';
 import { statusLink } from '../../../lib/lookup';
 import { paymentReminder, waLink } from '../../../lib/whatsapp';
 import { CSV_BOM, dayKey, toCsv } from '../../../shared';
@@ -29,7 +29,8 @@ export function reminderLink(origin: string, order: Order): string | null {
 export function ordersCsv(orders: readonly Order[]): string {
   const rows = orders.map((o) => ({
     Ref: o.orderId,
-    Time: formatDateTime(o.createdAt),
+    Date: dayKey(o.createdAt),
+    Time: formatTime(o.createdAt),
     Source: o.source,
     Customer: o.customerName,
     Phone: o.customerPhone,
@@ -38,6 +39,7 @@ export function ordersCsv(orders: readonly Order[]): string {
     Adjustment: o.adjustment,
     Total: o.totalAmount,
     Payment: o.paymentStatus,
+    'Paid on': o.paidAt ? dayKey(o.paidAt) : '',
     Status: o.orderStatus,
     Notes: o.deliveryNotes,
   }));
@@ -53,5 +55,8 @@ export function newDonburixIds(seen: ReadonlySet<string>, orders: readonly Order
 }
 
 export function errorText(err: unknown): string {
+  // Order writes are transactions: offline they fail and nothing is saved, so say exactly that.
+  const code = err && typeof err === 'object' && 'code' in err ? err.code : '';
+  if (code === 'unavailable') return 'No connection, so nothing was saved. Try again when you are online.';
   return err instanceof Error && err.message ? err.message : 'Something went wrong. Try again.';
 }

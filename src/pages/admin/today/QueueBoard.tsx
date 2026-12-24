@@ -9,18 +9,25 @@ import type { Order } from '../../../lib/orders';
 import type { OrderStatus } from '../../../shared';
 import { itemsSummary } from '../lib/orderMeta';
 import { QUEUE_STATUSES, type QueueGroups } from '../lib/queue';
+import type { DrawerTask } from '../orders/OrderDrawer';
+import { RowActions } from '../orders/RowActions';
 import { OrderTicket } from './OrderTicket';
 
 const LANE_TITLE: Record<string, string> = { Pending: 'New', Cooking: 'Cooking', Ready: 'Ready' };
 
 interface Props {
   groups: QueueGroups;
-  busyId: string | null;
+  /** Open orders from before today. */
+  earlier: Order[];
+  busyIds: ReadonlySet<string>;
   onStatus: (order: Order, to: OrderStatus) => void;
   onTogglePaid: (order: Order) => void;
+  onOpen: (task: DrawerTask) => void;
 }
 
-function DoneList({ orders }: { orders: Order[] }) {
+type Actions = Omit<Props, 'groups' | 'earlier'>;
+
+function DoneList({ orders, busyIds, ...actions }: { orders: Order[] } & Actions) {
   if (orders.length === 0) return null;
   return (
     <Collapsible defaultIsOpen={false} trigger={<Heading level={2}>{`Done today (${orders.length})`}</Heading>}>
@@ -29,12 +36,16 @@ function DoneList({ orders }: { orders: Order[] }) {
           <ListItem
             key={o.id}
             label={`${o.orderId} ${o.customerName}`}
-            description={`${formatTime(o.createdAt)}, ${itemsSummary(o)}`}
-            endContent={
-              <Text color="secondary" hasTabularNumbers hasStrikethrough={o.orderStatus === 'Cancelled'}>
-                {`${o.orderStatus} ${formatRupiah(o.totalAmount)}`}
-              </Text>
+            align="start"
+            description={
+              <Stack gap={0}>
+                <Text type="supporting" color="secondary">{`${formatTime(o.createdAt)}, ${itemsSummary(o)}`}</Text>
+                <Text type="supporting" color="secondary" hasTabularNumbers hasStrikethrough={o.orderStatus === 'Cancelled'}>
+                  {`${formatRupiah(o.totalAmount)}, ${o.paymentStatus}, ${o.orderStatus}`}
+                </Text>
+              </Stack>
             }
+            endContent={<RowActions order={o} isBusy={busyIds.has(o.id)} {...actions} />}
           />
         ))}
       </List>
@@ -42,8 +53,19 @@ function DoneList({ orders }: { orders: Order[] }) {
   );
 }
 
+/** Collapsed, because a shop that never closes its orders would otherwise bury today's. */
+function EarlierList({ orders, busyIds, ...actions }: { orders: Order[] } & Actions) {
+  if (orders.length === 0) return null;
+  return (
+    <Collapsible defaultIsOpen={false} trigger={<Heading level={2}>{`Unfinished from earlier days (${orders.length})`}</Heading>}>
+      {orders.map((o) => <OrderTicket key={o.id} order={o} isBusy={busyIds.has(o.id)} hasDate {...actions} />)}
+    </Collapsible>
+  );
+}
+
 /** The kitchen queue: New, then Cooking, then Ready, oldest ticket on top. */
-export function QueueBoard({ groups, busyId, onStatus, onTogglePaid }: Props) {
+export function QueueBoard({ groups, earlier, ...actions }: Props) {
+  const { busyIds, onStatus, onTogglePaid, onOpen } = actions;
   const openCount = QUEUE_STATUSES.reduce((n, s) => n + groups[s].length, 0);
   return (
     <Stack gap={6}>
@@ -54,11 +76,12 @@ export function QueueBoard({ groups, busyId, onStatus, onTogglePaid }: Props) {
         <Stack as="section" key={status} gap={1} aria-label={LANE_TITLE[status]}>
           <Heading level={2}>{`${LANE_TITLE[status]} (${groups[status].length})`}</Heading>
           {groups[status].map((o) => (
-            <OrderTicket key={o.id} order={o} isBusy={busyId === o.id} onStatus={onStatus} onTogglePaid={onTogglePaid} />
+            <OrderTicket key={o.id} order={o} isBusy={busyIds.has(o.id)} onStatus={onStatus} onTogglePaid={onTogglePaid} onOpen={onOpen} />
           ))}
         </Stack>
       ))}
-      <DoneList orders={groups.done} />
+      <EarlierList orders={earlier} {...actions} />
+      <DoneList orders={groups.done} {...actions} />
     </Stack>
   );
 }

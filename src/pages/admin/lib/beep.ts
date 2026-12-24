@@ -13,6 +13,8 @@ export function createAudio(): AudioContext | null {
 /** Short sine beep: no audio files to ship. */
 export function beep(ctx: AudioContext | null): void {
   if (!ctx) return;
+  // Phones suspend audio in the background; without this later beeps are silent.
+  if (ctx.state === 'suspended') void ctx.resume();
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.frequency.value = BEEP_HZ;

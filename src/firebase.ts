@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
+import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 
 const env = import.meta.env;
 
@@ -32,3 +32,7 @@ if (siteKey) {
 }
 
 export const db = getFirestore(app);
+
+/** `npm run dev:local`: local emulators instead of the live shop. Compiled out of production builds. */
+export const isLocal = import.meta.env.DEV && import.meta.env.MODE === 'emulator';
+if (import.meta.env.DEV && isLocal) connectFirestoreEmulator(db, '127.0.0.1', 8080);

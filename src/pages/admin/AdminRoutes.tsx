@@ -3,6 +3,8 @@ import '@astryxdesign/core/astryx.css';
 import '../../theme/enamel.css';
 import './admin.css';
 import { lazy, type ReactNode } from 'react';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
 import { Theme } from '@astryxdesign/core/theme';
 import { enamelTheme } from '../../theme/enamel.js';
 import { Navigate, Route, Routes } from 'react-router-dom';
@@ -17,9 +19,20 @@ const MenuPage = lazy(() => import('./MenuPage'));
 const SettingsPage = lazy(() => import('./SettingsPage'));
 
 function RequireAdmin({ children }: { children: ReactNode }) {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, isAdmin, loading, hasCheckFailed, retryCheck } = useAuth();
   if (loading) return <p role="status">Checking access…</p>;
   if (!user) return <Navigate to="/admin/login" replace />;
+  if (hasCheckFailed) {
+    return (
+      <Banner
+        status="error"
+        title="Could not check your access"
+        description="The connection dropped. You are still signed in."
+        endContent={<Button label="Try again" onClick={() => void retryCheck()} />}
+        collapsible={false}
+      />
+    );
+  }
   if (!isAdmin) return <Navigate to="/admin/login" replace state={{ denied: true }} />;
   return <>{children}</>;
 }

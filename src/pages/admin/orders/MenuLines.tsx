@@ -13,7 +13,8 @@ interface Props {
 
 /** Menu lines with large steppers: tapped one-handed on a phone while chatting on WhatsApp. */
 export function MenuLines({ priceBook, qty, onStep }: Props) {
-  const available = Object.entries(priceBook).filter(([, m]) => m.isAvailable);
+  // An item that sells out while the order is being typed stays visible, so it can be taken off.
+  const available = Object.entries(priceBook).filter(([id, m]) => m.isAvailable || (qty[id] ?? 0) > 0);
   if (available.length === 0) return <Text color="secondary">No menu items are available. Add or enable one on the Menu page.</Text>;
   return (
     <List hasDividers density="compact" edge="flush" header={<Text weight="semibold">Menu</Text>}>
@@ -23,12 +24,12 @@ export function MenuLines({ priceBook, qty, onStep }: Props) {
           <ListItem
             key={id}
             label={m.name}
-            description={formatRupiah(m.price)}
+            description={m.isAvailable ? formatRupiah(m.price) : 'Sold out: remove it to save'}
             endContent={
               <Stack direction="horizontal" gap={2} vAlign="center">
                 <Button label={`Remove one ${m.name}`} isDisabled={n === 0} onClick={() => onStep(id, -1)}>−</Button>
                 <Text weight="bold" hasTabularNumbers aria-live="polite">{String(n)}</Text>
-                <Button label={`Add one ${m.name}`} onClick={() => onStep(id, 1)}>+</Button>
+                <Button label={`Add one ${m.name}`} isDisabled={!m.isAvailable} onClick={() => onStep(id, 1)}>+</Button>
               </Stack>
             }
           />

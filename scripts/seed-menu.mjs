@@ -1,5 +1,5 @@
 // Seeds the menu with the Admin SDK (client writes now need the admin claim).
-//   GOOGLE_APPLICATION_CREDENTIALS=./key.json node scripts/seed-menu.mjs
+//   GOOGLE_APPLICATION_CREDENTIALS=~/ricebowl-key.json node scripts/seed-menu.mjs
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import './_admin.mjs';
 

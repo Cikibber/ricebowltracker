@@ -71,3 +71,34 @@ export function rangeFor(preset: RangePreset, now: Date = new Date(), from = '',
   }
   return { start: startOfJakartaDay(now), end: tomorrow };
 }
+
+const PREVIOUS_LABEL: Record<RangePreset, string> = {
+  today: 'yesterday by this time',
+  week: 'last week by this point',
+  month: 'last month by this point',
+  custom: 'the period before',
+};
+
+/**
+ * The range to compare with. A period still running is compared with the same elapsed
+ * part of the last one, so Monday noon is not measured against a whole week.
+ */
+export function previousRange(preset: RangePreset, range: DateRange, now: Date = new Date()): DateRange & { label: string } {
+  const elapsed = Math.max(0, Math.min(range.end.getTime(), now.getTime()) - range.start.getTime());
+  const length = preset === 'custom' ? range.end.getTime() - range.start.getTime() : elapsed;
+  const start = {
+    today: () => addDays(range.start, -1),
+    week: () => addDays(range.start, -7),
+    month: () => startOfJakartaMonth(addDays(range.start, -1)),
+    custom: () => new Date(range.start.getTime() - length),
+  }[preset]();
+  const end = new Date(Math.min(start.getTime() + length, range.start.getTime()));
+  return { start, end, label: PREVIOUS_LABEL[preset] };
+}
+
+export function changeNote(current: number, previous: number, label: string): string {
+  if (previous === 0) return `Nothing billed ${label}`;
+  const percent = Math.round(((current - previous) / previous) * 100);
+  if (percent === 0) return `Same as ${label}`;
+  return `${Math.abs(percent)}% ${percent > 0 ? 'up on' : 'down on'} ${label}`;
+}

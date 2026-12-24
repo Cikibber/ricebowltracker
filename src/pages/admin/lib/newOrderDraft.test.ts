@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_DRAFT, draftItems, previewTotal, toInput, withQty } from './newOrderDraft';
+import { makeOrder } from './fixtures';
+import { EMPTY_DRAFT, draftItems, previewTotal, toInput, withQty, draftFromOrder, repeatDraft } from './newOrderDraft';
 
 const menu = {
   m1: { name: 'Gyudon', price: 25000, isAvailable: true },
@@ -27,5 +28,17 @@ describe('newOrderDraft', () => {
     const input = toInput({ ...EMPTY_DRAFT, customerName: '  Rina ', deliveryNotes: ' x ' });
     expect(input.customerName).toBe('Rina');
     expect(input.deliveryNotes).toBe('x');
+  });
+});
+
+describe('drafts from an existing order', () => {
+  const order = makeOrder({ adjustment: 5000, adjustmentNote: 'Ongkir', paymentStatus: 'Paid', orderStatus: 'Delivered', spiceLevel: 'Pedas' });
+
+  it('edit keeps everything', () => {
+    expect(draftFromOrder(order)).toMatchObject({ customerName: 'Budi Santoso', qty: { m1: 2 }, adjustment: 5000, spiceLevel: 'Pedas' });
+  });
+
+  it('repeat starts unpaid and pending, without the old delivery fee', () => {
+    expect(repeatDraft(order)).toMatchObject({ qty: { m1: 2 }, adjustment: 0, adjustmentNote: '', paymentStatus: 'Unpaid', orderStatus: 'Pending' });
   });
 });

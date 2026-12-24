@@ -6,19 +6,20 @@ import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { formatDateTime, formatRupiah } from '../../../lib/format';
 import type { Order } from '../../../lib/orders';
 import type { OrderStatus } from '../../../shared';
+import { PHONE_QUERY } from '../components/phoneQuery';
 import { itemsSummary } from '../lib/orderMeta';
+import type { DrawerTask } from './OrderDrawer';
 import { RowActions } from './RowActions';
 
 type Row = { id: string; order: Order };
 
 interface Props {
   orders: Order[];
-  busyId: string | null;
+  busyIds: ReadonlySet<string>;
   onStatus: (order: Order, to: OrderStatus) => Promise<void> | void;
   onTogglePaid: (order: Order) => Promise<void> | void;
+  onOpen: (task: DrawerTask) => void;
 }
-
-const PHONE_QUERY = '(max-width: 47.99rem)';
 
 function TotalCell({ order }: { order: Order }) {
   const isUnverified = order.source === 'donburix' && order.paymentStatus !== 'Paid';
@@ -42,7 +43,7 @@ function columns(p: Props): TableColumn<Row>[] {
     {
       key: 'actions', header: 'Actions', width: pixel(120), resizable: false,
       renderCell: ({ order }) => (
-        <RowActions order={order} isBusy={p.busyId === order.id} onStatus={p.onStatus} onTogglePaid={p.onTogglePaid} />
+        <RowActions order={order} isBusy={p.busyIds.has(order.id)} onStatus={p.onStatus} onTogglePaid={p.onTogglePaid} onOpen={p.onOpen} />
       ),
     },
   ];
@@ -64,7 +65,7 @@ export function OrdersTable(p: Props) {
                 {`${formatDateTime(o.createdAt)}. ${itemsSummary(o)}. ${formatRupiah(o.totalAmount)}, ${o.paymentStatus}, ${o.orderStatus}`}
               </Text>
             }
-            endContent={<RowActions order={o} isBusy={p.busyId === o.id} onStatus={p.onStatus} onTogglePaid={p.onTogglePaid} />}
+            endContent={<RowActions order={o} isBusy={p.busyIds.has(o.id)} onStatus={p.onStatus} onTogglePaid={p.onTogglePaid} onOpen={p.onOpen} />}
           />
         ))}
       </List>

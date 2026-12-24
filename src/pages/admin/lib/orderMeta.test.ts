@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeOrder } from './fixtures';
-import { csvFilename, itemsSummary, lookupCodeOf, newDonburixIds, ordersCsv, reminderLink, statusUrlOf } from './orderMeta';
+import { errorText, csvFilename, itemsSummary, lookupCodeOf, newDonburixIds, ordersCsv, reminderLink, statusUrlOf } from './orderMeta';
 
 describe('order meta', () => {
   it('extracts the lookup code from lookupKey, or null', () => {
@@ -57,5 +57,12 @@ describe('newDonburixIds', () => {
       makeOrder({ id: 'c', source: 'tracker' }),
     ];
     expect(newDonburixIds(seen, orders)).toEqual(['b']);
+  });
+});
+
+describe('errorText', () => {
+  it('says nothing was saved when the connection is down', () => {
+    expect(errorText(Object.assign(new Error('client is offline'), { code: 'unavailable' }))).toMatch(/nothing was saved/);
+    expect(errorText(new Error('Total harus lebih dari 0.'))).toBe('Total harus lebih dari 0.');
   });
 });

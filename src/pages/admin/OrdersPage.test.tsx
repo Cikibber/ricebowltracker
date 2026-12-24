@@ -9,12 +9,14 @@ import OrdersPage from './OrdersPage';
 const state = { orders: [] as Order[] };
 const loadOlder = vi.fn();
 const patchHistory = vi.fn();
+const loadUnpaid = vi.fn();
 vi.mock('../../firebase', () => ({ db: { fake: true } }));
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: { uid: 'admin1' }, isAdmin: true }) }));
 vi.mock('../../hooks/useOrders', () => ({
   useOrders: () => ({
     orders: state.orders, live: state.orders, loading: false, error: null,
-    loadOlder, patchHistory, historyLoading: false, historyDone: false, historyError: null, hasHistory: false,
+    loadOlder, patchHistory, historyLoading: false, historyDone: false, historyError: null,
+    loadUnpaid, extraLoading: false, extraError: null,
   }),
 }));
 vi.mock('../../hooks/useMenu', () => ({
@@ -31,7 +33,7 @@ const ops = vi.hoisted(() => ({
   setPaymentStatus: vi.fn(),
   markOrdersPaid: vi.fn(),
   createTrackerOrder: vi.fn(),
-  isCollectible: (o: Order) => o.paymentStatus === 'Unpaid' && o.orderStatus !== 'Cancelled',
+  updateTrackerOrder: vi.fn(),
 }));
 vi.mock('../../lib/orders', () => ops);
 const dl = vi.hoisted(() => ({ downloadText: vi.fn(), copyText: vi.fn() }));
@@ -52,7 +54,7 @@ function renderAt(url: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   state.orders = [budi, sari, tono];
-  ops.markOrdersPaid.mockResolvedValue(2);
+  ops.markOrdersPaid.mockResolvedValue({ paidIds: ['a', 'c'], failed: 0 });
 });
 
 describe('OrdersPage', () => {
@@ -89,7 +91,7 @@ describe('OrdersPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Mark paid' }));
     await waitFor(() => expect(ops.markOrdersPaid).toHaveBeenCalledWith({ fake: true }, [budi, tono], 'admin1'));
     // older (non-live) rows get the new status locally, so the bulk button cannot repeat the write
-    await waitFor(() => expect(patchHistory).toHaveBeenCalledWith(['a', 'c'], { paymentStatus: 'Paid' }));
+    await waitFor(() => expect(patchHistory).toHaveBeenCalledWith(['a', 'c'], expect.objectContaining({ paymentStatus: 'Paid' })));
   });
 
   it('shows an empty state with a clear action when nothing matches', async () => {
@@ -121,5 +123,52 @@ describe('OrdersPage', () => {
     expect(within(drawer).getByRole('link', { name: /Send on WhatsApp/ })).toHaveAttribute(
       'href', expect.stringMatching(/^https:\/\/wa\.me\/6281234567890\?text=/),
     );
+  });
+
+  it('asks for unpaid orders of any age only in the unpaid view', () => {
+    const { unmount } = renderAt('/admin/orders');
+    expect(loadUnpaid).not.toHaveBeenCalled();
+    unmount();
+    renderAt('/admin/orders?payment=Unpaid');
+    expect(loadUnpaid).toHaveBeenCalled();
+  });
+
+  it('reports a partly failed bulk payment', async () => {
+    ops.markOrdersPaid.mockResolvedValue({ paidIds: ['a'], failed: 1 });
+    renderAt('/admin/orders?payment=Unpaid');
+    await userEvent.click(screen.getByRole('button', { name: 'Mark 2 as paid' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark paid' }));
+    expect((await screen.findAllByText(/1 marked paid, 1 failed/)).length).toBeGreaterThan(0);
+  });
+
+  async function openAction(ref: string, action: string) {
+    const row = screen.getByText(ref).closest('tr') as HTMLElement;
+    await userEvent.click(within(row).getByRole('button', { name: /Actions/ }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: action }));
+  }
+
+  it('edits an order with its values filled in', async () => {
+    ops.updateTrackerOrder.mockResolvedValue({ totalAmount: 75000 });
+    renderAt('/admin/orders');
+    await openAction('RB-261211-001', 'Edit order');
+    const drawer = await screen.findByRole('dialog', { name: 'Edit RB-261211-001' });
+    expect(within(drawer).getByLabelText(/Customer name/)).toHaveValue('Budi');
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Add one Gyudon' }));
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(ops.updateTrackerOrder).toHaveBeenCalledTimes(1));
+    const [, target, input] = ops.updateTrackerOrder.mock.calls[0] as [unknown, Order, Record<string, unknown>];
+    expect(target.id).toBe('a');
+    expect(input).toMatchObject({ items: [{ menuItemId: 'm1', qty: 3 }] });
+    await waitFor(() => expect(patchHistory).toHaveBeenCalledWith(['a'], { totalAmount: 75000 }));
+  });
+
+  it('confirms before throwing away a typed order', async () => {
+    renderAt('/admin/orders');
+    await userEvent.click(screen.getByRole('button', { name: 'New order' }));
+    const drawer = await screen.findByRole('dialog', { name: 'New order' });
+    await userEvent.type(within(drawer).getByLabelText(/Customer name/), 'Rina');
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New order' })).not.toBeInTheDocument());
   });
 });

@@ -18,6 +18,15 @@ export const ORDER_STEPS: readonly OrderStatus[] = ['Pending', 'Cooking', 'Ready
 
 export const NO_WA_NUMBER = 'Nomor WhatsApp belum diatur. Pemesanan dibuka setelah admin mengisinya.';
 
+export const STORE_CLOSED = 'Dapur sedang tutup. Pemesanan dibuka lagi saat kami buka.';
+
+/** Why ordering is unavailable right now, or '' when it is open (or not known yet). */
+export function orderBlock(store: { settings: { isOpen: boolean; waNumber: string }; isLoading: boolean }): string {
+  if (store.isLoading) return '';
+  if (!store.settings.isOpen) return STORE_CLOSED;
+  return store.settings.waNumber ? '' : NO_WA_NUMBER;
+}
+
 export const GREETING = 'Halo RiceBowl Daily Kitchen, saya mau pesan.';
 
 const PHOTO_BY_KEYWORD: ReadonlyArray<[RegExp, string]> = [

@@ -25,7 +25,7 @@ function MenuPhoto({ item }: { item: MenuItem }) {
   );
 }
 
-function MenuRow({ item, phone }: { item: MenuItem; phone: string }) {
+function MenuRow({ item, phone, blocked }: { item: MenuItem; phone: string; blocked: string }) {
   return (
     <li className={item.isAvailable ? 'rb-menu__row' : 'rb-menu__row is-out'}>
       <MenuPhoto item={item} />
@@ -36,6 +36,7 @@ function MenuRow({ item, phone }: { item: MenuItem; phone: string }) {
         {item.isAvailable ? (
           <OrderAction
             phone={phone}
+            blocked={blocked}
             message={orderMessage(item.name, item.price)}
             label="Pesan via WhatsApp"
             ariaLabel={`Pesan ${item.name} lewat WhatsApp`}
@@ -54,9 +55,10 @@ type MenuListProps = {
   isLoading: boolean;
   error: Error | null;
   phone: string;
+  blocked: string;
 };
 
-export function MenuList({ items, isLoading, error, phone }: MenuListProps) {
+export function MenuList({ items, isLoading, error, phone, blocked }: MenuListProps) {
   if (isLoading) {
     return (
       <p role="status" className="rb-menu__state">
@@ -77,7 +79,7 @@ export function MenuList({ items, isLoading, error, phone }: MenuListProps) {
   return (
     <ul className="rb-menu__list" role="list">
       {items.map((item) => (
-        <MenuRow key={item.id} item={item} phone={phone} />
+        <MenuRow key={item.id} item={item} phone={phone} blocked={blocked} />
       ))}
     </ul>
   );

@@ -3,6 +3,26 @@
 Changes to this repo and to the live Firebase project `ricebowltracker`.
 Newest first. Every rules deploy is listed with how it was verified.
 
+## Unreleased — audit fixes (not deployed)
+
+**Money**
+- Indexes for every `sum(totalAmount)` query. The deployed set had none, so Owed and Reports totals could not load in production.
+- "Received" counts payments by the day they were marked paid. Reports compares with the same point of the previous period.
+- The unpaid list and older report ranges load every matching order, not only the last 30 days.
+
+**Orders**
+- Edit an order, order again for the same customer, reopen a delivered order, restore a cancelled tracker order.
+- Status, payment and edits are transactions on the current document, so a stale screen cannot revive an order the customer cancelled.
+- Cancelling a DonburiX order ignores unknown ingredients and impossible portions and never exceeds `maxStock`.
+- Unfinished orders from earlier days stay visible on Today.
+
+**Rules** (tell the DonburiX owner): customers cannot cancel a paid order; notes, spice and discount text have size limits.
+
+**Other**
+- Closing the store now disables the storefront order buttons.
+- One orders listener for the whole admin; alerts and sound survive tab changes; a dropped connection no longer signs the owner out.
+- `npm run emulators` runs the app on sample data instead of the live shop.
+
 ## 2026-12-11 — Admin allowlist (security fix, deployed)
 
 **Problem found.** `isAdmin()` was `request.auth != null`. Email/password

@@ -1,5 +1,6 @@
 import type { TrackerOrderInput } from '../../../lib/orderForm';
-import { LIMITS, priceItems, type MenuPriceInfo, type SpiceLevel } from '../../../shared';
+import type { Order } from '../../../lib/orders';
+import { LIMITS, SPICE_LEVELS, priceItems, type MenuPriceInfo, type SpiceLevel } from '../../../shared';
 
 export interface NewOrderDraft {
   customerName: string;
@@ -24,6 +25,34 @@ export const EMPTY_DRAFT: NewOrderDraft = {
   paymentStatus: 'Unpaid',
   orderStatus: 'Pending',
 };
+
+function qtyOf(order: Order): Record<string, number> {
+  return order.items.reduce<Record<string, number>>(
+    (qty, i) => (i.menuItemId ? { ...qty, [i.menuItemId]: (qty[i.menuItemId] ?? 0) + i.qty } : qty),
+    {},
+  );
+}
+
+/** Everything on the order, ready to correct. */
+export function draftFromOrder(order: Order): NewOrderDraft {
+  return {
+    customerName: order.customerName,
+    customerPhone: order.customerPhone,
+    qty: qtyOf(order),
+    adjustment: order.adjustment,
+    adjustmentNote: order.adjustmentNote,
+    spiceLevel: SPICE_LEVELS.find((s) => s === order.spiceLevel) ?? 'Normal',
+    deliveryNotes: order.deliveryNotes,
+    paymentStatus: order.paymentStatus,
+    orderStatus: order.orderStatus,
+  };
+}
+
+/** The same customer and food as a new, unpaid order. One-off fees and discounts are not carried over. */
+export function repeatDraft(order: Order): NewOrderDraft {
+  const { adjustment, adjustmentNote, paymentStatus, orderStatus } = EMPTY_DRAFT;
+  return { ...draftFromOrder(order), adjustment, adjustmentNote, paymentStatus, orderStatus };
+}
 
 export function withQty(draft: NewOrderDraft, menuItemId: string, delta: number): NewOrderDraft {
   const next = Math.min(LIMITS.MAX_QTY, Math.max(0, (draft.qty[menuItemId] ?? 0) + delta));

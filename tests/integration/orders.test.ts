@@ -11,6 +11,9 @@ import {
   markOrdersPaid,
   fetchReceivables,
   summarizeRange,
+  updateTrackerOrder,
+  fetchUnpaidOrders,
+  fetchOrdersBetween,
   normalizeOrder,
 } from '../../src/lib/orders';
 
@@ -115,6 +118,24 @@ describe('status and payment changes', () => {
     await expect(setPaymentStatus(db, cancelled, 'Paid', ACTOR)).rejects.toThrow();
   });
 
+  it('reopens a mis-tapped Delivered and syncs the customer page', async () => {
+    const r = await createTrackerOrder(db, baseInput, MENU, NOW);
+    await setOrderStatus(db, await load(r.id), 'Delivered', ACTOR);
+    await setOrderStatus(db, await load(r.id), 'Ready', ACTOR);
+    const order = await load(r.id);
+    expect(order.orderStatus).toBe('Ready');
+    expect((await getDoc(doc(db, 'publicOrderLookups', order.lookupKey!))).data()!.orderStatus).toBe('Ready');
+  });
+
+  it('a stale screen cannot revive an order cancelled elsewhere', async () => {
+    const r = await createTrackerOrder(db, baseInput, MENU, NOW);
+    const stale = await load(r.id);
+    await setOrderStatus(db, stale, 'Cancelled', ACTOR);
+    await expect(setOrderStatus(db, stale, 'Cooking', ACTOR)).rejects.toThrow();
+    expect(await markOrdersPaid(db, [stale], ACTOR)).toEqual({ paidIds: [], failed: 1 });
+    expect((await load(r.id)).orderStatus).toBe('Cancelled');
+  });
+
   it('updates DonburiX orders without writing a tracker lookup', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), 'orders/DX-20261211-001'), {
@@ -136,10 +157,111 @@ describe('status and payment changes', () => {
     await setOrderStatus(db, await load(ids[0]!), 'Cancelled', ACTOR);
     await setPaymentStatus(db, await load(ids[1]!), 'Paid', ACTOR);
 
-    const count = await markOrdersPaid(db, await Promise.all(ids.map(load)), ACTOR);
-    expect(count).toBe(1);
+    const result = await markOrdersPaid(db, await Promise.all(ids.map(load)), ACTOR);
+    expect(result).toEqual({ paidIds: [ids[2]], failed: 0 });
     expect((await load(ids[0]!)).paymentStatus).toBe('Unpaid');
     expect((await load(ids[2]!)).paymentStatus).toBe('Paid');
+  });
+});
+
+describe('cancelling a DonburiX order returns stock safely', () => {
+  const ID = 'DX-20261211-009';
+  const seed = (stockUse: Record<string, unknown>) =>
+    env.withSecurityRulesDisabled(async (ctx) => {
+      const raw = ctx.firestore();
+      await setDoc(doc(raw, 'ingredients/rice'), { name: 'Nasi', stock: 10, maxStock: 12 });
+      await setDoc(doc(raw, 'orders', ID), {
+        orderId: ID, source: 'donburix', userId: 'alice', customerName: 'Alice', items: [],
+        stockUse, totalAmount: 20000, paymentStatus: 'Unpaid', orderStatus: 'Pending', createdAt: NOW,
+      });
+    });
+  const stock = async () => (await getDoc(doc(db, 'ingredients/rice'))).data()!.stock;
+
+  it('gives back what was reserved', async () => {
+    await seed({ rice: 1 });
+    await setOrderStatus(db, await load(ID), 'Cancelled', ACTOR);
+    expect(await stock()).toBe(11);
+  });
+
+  it('never exceeds maxStock', async () => {
+    await seed({ rice: 50 });
+    await setOrderStatus(db, await load(ID), 'Cancelled', ACTOR);
+    expect(await stock()).toBe(12);
+  });
+
+  it('ignores forged portions and unknown ingredients instead of blocking the cancel', async () => {
+    await seed({ rice: 999999, ghost: 1, 'a/b': 1, bad: 'x', '..': 1 });
+    await setOrderStatus(db, await load(ID), 'Cancelled', ACTOR);
+    expect((await load(ID)).orderStatus).toBe('Cancelled');
+    expect(await stock()).toBe(10);
+  });
+
+  it('cannot be cancelled twice, or restored after its stock went back', async () => {
+    await seed({ rice: 1 });
+    const stale = await load(ID);
+    await setOrderStatus(db, stale, 'Cancelled', ACTOR);
+    await expect(setOrderStatus(db, stale, 'Cancelled', ACTOR)).rejects.toThrow();
+    await expect(setOrderStatus(db, stale, 'Pending', ACTOR)).rejects.toThrow();
+    expect(await stock()).toBe(11);
+  });
+});
+
+describe('updateTrackerOrder', () => {
+  const PRICIER = { ...MENU, ricebowl: { ...MENU.ricebowl, price: 20000 } };
+
+  it('keeps the booked price, adds new items at the menu price, and syncs lookup and audit', async () => {
+    const r = await createTrackerOrder(db, baseInput, MENU, NOW); // 2 x 15000
+    const saved = await updateTrackerOrder(
+      db, r,
+      { ...baseInput, customerName: 'Budi Hartono', items: [{ menuItemId: 'ricebowl', qty: 3 }, { menuItemId: 'lunch', qty: 1 }], adjustment: 5000 },
+      PRICIER, ACTOR,
+    );
+    expect(saved.totalAmount).toBe(3 * 15000 + 27000 + 5000);
+    const order = await load(r.id);
+    expect(order).toMatchObject({ customerName: 'Budi Hartono', totalAmount: 77000, orderId: r.orderId, orderStatus: 'Pending' });
+    const lookup = (await getDoc(doc(db, 'publicOrderLookups', order.lookupKey!))).data()!;
+    expect(lookup).toMatchObject({ customerName: 'Budi H.', totalAmount: 77000 });
+    const events = await getDocs(collection(db, 'orders', r.id, 'events'));
+    expect(events.docs[0]!.data()).toMatchObject({ type: 'edit', from: 30000, to: 77000, actor: ACTOR });
+  });
+
+  it('protects money already received, but still allows fixing the name', async () => {
+    const r = await createTrackerOrder(db, { ...baseInput, paymentStatus: 'Paid' }, MENU, NOW);
+    await expect(updateTrackerOrder(db, r, { ...baseInput, adjustment: 1000 }, MENU, ACTOR)).rejects.toThrow(/lunas/);
+    await updateTrackerOrder(db, r, { ...baseInput, customerName: 'Ani' }, MENU, ACTOR);
+    expect(await load(r.id)).toMatchObject({ customerName: 'Ani', totalAmount: 30000, paymentStatus: 'Paid' });
+  });
+
+  it('refuses a cancelled order', async () => {
+    const r = await createTrackerOrder(db, baseInput, MENU, NOW);
+    await setOrderStatus(db, r, 'Cancelled', ACTOR);
+    await expect(updateTrackerOrder(db, r, baseInput, MENU, ACTOR)).rejects.toThrow();
+  });
+});
+
+describe('older orders', () => {
+  it('finds unpaid debts of any age and orders in a range', async () => {
+    const old = new Date('2026-01-05T05:00:00Z');
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const base = { orderId: 'RB-0105-001', totalAmount: 5000, orderStatus: 'Delivered', createdAt: old };
+      await setDoc(doc(ctx.firestore(), 'orders/debt'), { ...base, paymentStatus: 'Unpaid' });
+      await setDoc(doc(ctx.firestore(), 'orders/paid'), { ...base, paymentStatus: 'Paid' });
+      await setDoc(doc(ctx.firestore(), 'orders/void'), { ...base, paymentStatus: 'Unpaid', orderStatus: 'Cancelled' });
+    });
+    expect((await fetchUnpaidOrders(db)).map((o) => o.id)).toEqual(['debt']);
+    const january = await fetchOrdersBetween(db, new Date('2026-01-01'), new Date('2026-02-01'));
+    expect(january.map((o) => o.id).sort()).toEqual(['debt', 'paid', 'void']);
+  });
+
+  it('counts an old debt as received on the day it is paid', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'orders/debt'), {
+        orderId: 'RB-0105-001', totalAmount: 5000, orderStatus: 'Delivered', paymentStatus: 'Unpaid', createdAt: new Date('2026-01-05'),
+      });
+    });
+    await setPaymentStatus(db, { id: 'debt' }, 'Paid', ACTOR);
+    const s = await summarizeRange(db, new Date(Date.now() - 60_000), new Date(Date.now() + 60_000));
+    expect(s).toMatchObject({ orders: 0, collected: 0, received: 5000 });
   });
 });
 
@@ -168,11 +290,16 @@ describe('aggregates', () => {
     await setOrderStatus(db, await load(d.id), 'Cancelled', ACTOR);
 
     const s = await summarizeRange(db, new Date(Date.now() - 60_000), new Date(Date.now() + 60_000));
-    expect(s).toEqual({ orders: 2, billed: 57000, collected: 30000, cancelled: 2 });
+    expect(s).toEqual({ orders: 2, billed: 57000, collected: 30000, received: 30000, cancelled: 2 });
   });
 });
 
 describe('normalizeOrder', () => {
+  it('trims an oversized item name from a customer device', () => {
+    const o = normalizeOrder('x', { items: [{ name: 'x'.repeat(900_000), qty: 1, price: 1 }] });
+    expect(o.items[0]!.name).toHaveLength(500);
+  });
+
   it('fills safe defaults for legacy documents', () => {
     const o = normalizeOrder('x', { customerName: 'Ani', items: [{ name: 'Ricebowl' }], createdAt: 'bad' });
     expect(o).toMatchObject({

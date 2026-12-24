@@ -1,12 +1,15 @@
-import { forwardRef, type AnchorHTMLAttributes } from 'react';
+import { forwardRef, useSyncExternalStore, type AnchorHTMLAttributes } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AppShell } from '@astryxdesign/core/AppShell';
+import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { LinkProvider } from '@astryxdesign/core/Link';
 import { Stack } from '@astryxdesign/core/Stack';
 import { TopNav, TopNavHeading, TopNavItem } from '@astryxdesign/core/TopNav';
 import { useToast } from '@astryxdesign/core/Toast';
 import { useAuth } from '../../hooks/useAuth';
+import { OrdersProvider } from '../../hooks/useOrders';
+import { NewOrderAlerts } from './today/NewOrderAlerts';
 
 const DESTINATIONS = [
   { to: '/admin', label: 'Today' },
@@ -24,6 +27,28 @@ const AppLink = forwardRef<HTMLAnchorElement, AnchorProps>(function AppLink({ hr
   if (/^[a-z]+:/i.test(target)) return <a ref={ref} href={target} {...rest} />;
   return <RouterLink ref={ref} to={target} {...rest} />;
 });
+
+function subscribeToConnection(notify: () => void) {
+  window.addEventListener('online', notify);
+  window.addEventListener('offline', notify);
+  return () => {
+    window.removeEventListener('online', notify);
+    window.removeEventListener('offline', notify);
+  };
+}
+
+function OfflineBanner() {
+  const isOnline = useSyncExternalStore(subscribeToConnection, () => navigator.onLine);
+  if (isOnline) return null;
+  return (
+    <Banner
+      status="warning"
+      title="You are offline"
+      description="New orders will not appear, and changes are not saved until you reconnect."
+      collapsible={false}
+    />
+  );
+}
 
 export default function AdminLayout() {
   const { pathname } = useLocation();
@@ -66,7 +91,12 @@ export default function AdminLayout() {
       >
         <Stack hAlign="center">
           <Stack width="100%" maxWidth="72rem" gap={6}>
-            <Outlet />
+            <OfflineBanner />
+            <OrdersProvider>
+              <NewOrderAlerts>
+                <Outlet />
+              </NewOrderAlerts>
+            </OrdersProvider>
           </Stack>
         </Stack>
       </AppShell>

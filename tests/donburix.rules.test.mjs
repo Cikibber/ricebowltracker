@@ -97,6 +97,19 @@ describe('checkout', () => {
     await assertFails(checkout(customer(BOB), BOB, { seq: 1, prevSeq: 1, counterSeq: 1, stock: { rice: 18 } }));
   });
 
+  test('a full 20-line order stays within the rules evaluation limit', async () => {
+    const line = { menuItemId: 'donburix-bowl', name: 'Bowl: Nasi putih, Ayam', qty: 10, price: 20000, note: 'tanpa sambal' };
+    await assertSucceeds(checkout(customer(ALICE), ALICE, { order: { items: Array(20).fill(line) } }));
+    await assertFails(checkout(customer(BOB), BOB, { seq: 2, stock: { rice: 18, chicken: 10 }, order: { items: Array(21).fill(line) } }));
+  });
+
+  test('oversized or wrongly typed text is rejected', async () => {
+    await assertFails(checkout(customer(ALICE), ALICE, { order: { deliveryNotes: 'x'.repeat(501) } }));
+    await assertFails(checkout(customer(ALICE), ALICE, { order: { spiceLevel: 7 } }));
+    await assertFails(checkout(customer(ALICE), ALICE, { order: { discountCode: 'x'.repeat(41) } }));
+    await assertSucceeds(checkout(customer(ALICE), ALICE, { order: { deliveryNotes: 'x'.repeat(500), discountCode: 'HEMAT' } }));
+  });
+
   test('order without the counter step is rejected', async () => {
     const id = `DX-${DAY}-001`;
     await assertFails(setDoc(doc(customer(ALICE), 'orders', id), orderData(ALICE, id)));
@@ -162,6 +175,12 @@ describe('cancel, arrive, kitchen', () => {
     batch.update(doc(db, 'ingredients', 'rice'), { stock: 21, lastOrderId: id });
     batch.update(doc(db, 'ingredients', 'chicken'), { stock: 13, lastOrderId: id });
     await assertSucceeds(batch.commit());
+  });
+
+  test('customer cannot cancel an order that is already paid', async () => {
+    const id = `DX-${DAY}-001`;
+    await seedOrder(ALICE, id, { paymentStatus: 'Paid' });
+    await assertFails(updateDoc(doc(customer(ALICE), 'orders', id), { orderStatus: 'Cancelled', updatedAt: serverTimestamp() }));
   });
 
   test('stock cannot be raised without cancelling', async () => {

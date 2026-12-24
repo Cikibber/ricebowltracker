@@ -17,8 +17,13 @@ const MAX_HOURS = 80;
 
 type Form = Pick<StoreSettings, 'waNumber' | 'openHours' | 'announcement'>;
 
+function changedFields(before: Form, after: Form): Partial<Form> {
+  return Object.fromEntries(Object.entries(after).filter(([k, v]) => before[k as keyof Form] !== v));
+}
+
 function SettingsForm({ initial }: { initial: Form }) {
   const [form, setForm] = useState(initial);
+  const [saved, setSaved] = useState(initial);
   const [phoneError, setPhoneError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const showToast = useToast();
@@ -33,8 +38,11 @@ function SettingsForm({ initial }: { initial: Form }) {
     setPhoneError('');
     setIsSaving(true);
     try {
-      await saveStoreSettings({ waNumber, openHours: form.openHours.trim(), announcement: form.announcement.trim() });
-      set({ waNumber });
+      const next: Form = { waNumber, openHours: form.openHours.trim(), announcement: form.announcement.trim() };
+      // Send only the fields edited here, so an old tab cannot undo a change made on another phone.
+      await saveStoreSettings(changedFields(saved, next));
+      setSaved(next);
+      setForm(next);
       showToast({ body: 'Settings saved' });
     } catch (err) {
       showToast({ body: errorText(err), type: 'error' });

@@ -13,6 +13,7 @@ import type { DayTotals } from '../lib/queue';
 
 interface Props {
   totals: DayTotals;
+  received: number;
   receivables: { data: Receivables | null; error: string };
   isOpen: boolean;
   isStoreLoading: boolean;
@@ -21,6 +22,7 @@ interface Props {
   onToggleSound: (next: boolean) => void;
   newCount: number;
   onMarkSeen: () => void;
+  onNewOrder: () => void;
 }
 
 function ReceivablesFigure({ data, error }: Props['receivables']) {
@@ -43,7 +45,7 @@ export function TodayHeader(p: Props) {
           <Heading level={1}>Today</Heading>
           <Text color="secondary">{formatDate(new Date())}</Text>
         </Stack>
-        <Stack direction="horizontal" gap={4} wrap="wrap">
+        <Stack direction="horizontal" gap={4} vAlign="center" wrap="wrap">
           <Switch
             label={p.isOpen ? 'Store open' : 'Store closed'}
             value={p.isOpen}
@@ -51,6 +53,7 @@ export function TodayHeader(p: Props) {
             changeAction={p.onToggleOpen}
           />
           <Switch label="Sound on" value={p.isSoundOn} onChange={p.onToggleSound} />
+          <Button label="New order" variant="primary" onClick={p.onNewOrder} />
         </Stack>
       </Stack>
       {p.newCount > 0 && (
@@ -63,7 +66,7 @@ export function TodayHeader(p: Props) {
       )}
       <Grid columns={{ minWidth: 150 }} gap={4}>
         <Figure label="Billed today" value={formatRupiah(p.totals.billed)} note={`${p.totals.count} orders`} />
-        <Figure label="Collected today" value={formatRupiah(p.totals.collected)} />
+        <Figure label="Received today" value={formatRupiah(p.received)} note="Payments marked today" />
         <ReceivablesFigure {...p.receivables} />
       </Grid>
     </Stack>

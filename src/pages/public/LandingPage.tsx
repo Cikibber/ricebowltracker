@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useMenu } from '../../hooks/useMenu';
 import { useStoreSettings, type StoreSettings } from '../../hooks/useStoreSettings';
 import { orderMessage } from '../../lib/whatsapp';
@@ -6,7 +7,7 @@ import '../../styles/public/page.css';
 import { Masthead, OrderAction } from './Masthead';
 import { MenuList } from './MenuList';
 import { PublicFooter } from './PublicFooter';
-import { GREETING, NO_WA_NUMBER } from './publicCopy';
+import { GREETING, NO_WA_NUMBER, orderBlock } from './publicCopy';
 
 function OpenLine({ settings, isLoading }: { settings: StoreSettings; isLoading: boolean }) {
   if (isLoading) return <p className="rb-open">Memeriksa jam buka…</p>;
@@ -21,6 +22,7 @@ function OpenLine({ settings, isLoading }: { settings: StoreSettings; isLoading:
 
 function Hero({ settings, isLoading }: { settings: StoreSettings; isLoading: boolean }) {
   const phone = settings.waNumber;
+  const blocked = orderBlock({ settings, isLoading });
   return (
     <section className="rb-hero" aria-labelledby="rb-hero-head">
       <div className="rb-container rb-hero__grid">
@@ -28,12 +30,12 @@ function Hero({ settings, isLoading }: { settings: StoreSettings; isLoading: boo
           <h1 id="rb-hero-head">Rice bowl rumahan, dimasak tiap pagi</h1>
           <p className="lead">Untuk makan siang kantor dan katering acara di Jakarta. Pilih menu, lalu pesan lewat WhatsApp.</p>
           <div className="rb-actions">
-            <OrderAction phone={phone} message={GREETING} label="Pesan lewat WhatsApp" />
+            <OrderAction phone={phone} blocked={blocked} message={GREETING} label="Pesan lewat WhatsApp" />
             <a className="rb-btn rb-btn--frame" href="#menu">
               Lihat menu
             </a>
           </div>
-          {!phone && <p className="rb-note">{NO_WA_NUMBER}</p>}
+          {blocked && <p className="rb-note">{blocked}</p>}
           <OpenLine settings={settings} isLoading={isLoading} />
         </div>
         <figure className="rb-hero__photo rb-frame" data-slot="hero" data-alt="Ricebowl dari dapur, utuh dan dari samping">
@@ -44,7 +46,7 @@ function Hero({ settings, isLoading }: { settings: StoreSettings; isLoading: boo
   );
 }
 
-function Steps({ phone, sampleMessage }: { phone: string; sampleMessage: string }) {
+function Steps({ phone, blocked, sampleMessage }: { phone: string; blocked: string; sampleMessage: string }) {
   return (
     <section id="cara-pesan" className="rb-section rb-steps" aria-labelledby="rb-steps-head">
       <div className="rb-container">
@@ -57,7 +59,7 @@ function Steps({ phone, sampleMessage }: { phone: string; sampleMessage: string 
                 <span className="visually-hidden">Contoh pesan: </span>
                 {sampleMessage}
               </p>
-              <OrderAction phone={phone} message={GREETING} label="Mulai chat" variant="frame" />
+              <OrderAction phone={phone} blocked={blocked} message={GREETING} label="Mulai chat" variant="frame" />
             </div>
           </li>
           <li className="rb-step">
@@ -123,11 +125,21 @@ function Particulars({ settings, isLoading }: { settings: StoreSettings; isLoadi
   );
 }
 
+/** Router links such as "/#menu" change the URL without scrolling, so do it here. */
+function useScrollToHash() {
+  const { hash, key } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView?.();
+  }, [hash, key]);
+}
+
 export default function LandingPage() {
   const { items, loading: isMenuLoading, error } = useMenu();
   const { settings, loading: isStoreLoading } = useStoreSettings();
   const phone = settings.waNumber;
   const first = items.find((i) => i.isAvailable);
+  const blocked = orderBlock({ settings, isLoading: isStoreLoading });
+  useScrollToHash();
   const sampleMessage = first ? orderMessage(first.name, first.price) : GREETING;
 
   return (
@@ -138,11 +150,11 @@ export default function LandingPage() {
         <section id="menu" className="rb-section rb-menu" aria-labelledby="rb-menu-head">
           <div className="rb-container">
             <h2 id="rb-menu-head">Menu hari ini</h2>
-            {!phone && <p className="rb-note">{NO_WA_NUMBER}</p>}
-            <MenuList items={items} isLoading={isMenuLoading} error={error} phone={phone} />
+            {blocked && <p className="rb-note">{blocked}</p>}
+            <MenuList items={items} isLoading={isMenuLoading} error={error} phone={phone} blocked={blocked} />
           </div>
         </section>
-        <Steps phone={phone} sampleMessage={sampleMessage} />
+        <Steps phone={phone} blocked={blocked} sampleMessage={sampleMessage} />
         <section className="rb-soon" aria-labelledby="rb-soon-head">
           <div className="rb-container rb-soon__grid">
             <h2 id="rb-soon-head">Aplikasi DonburiX segera hadir</h2>

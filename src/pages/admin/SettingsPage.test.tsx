@@ -37,7 +37,7 @@ describe('SettingsPage', () => {
     await userEvent.type(screen.getByLabelText(/WhatsApp number/), '0812-3456-7890');
     await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() =>
-      expect(store.saveStoreSettings).toHaveBeenCalledWith({ waNumber: '6281234567890', openHours: '', announcement: '' }),
+      expect(store.saveStoreSettings).toHaveBeenCalledWith({ waNumber: '6281234567890' }),
     );
   });
 

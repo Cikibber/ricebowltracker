@@ -32,7 +32,7 @@ function Bars({ series }: { series: DayPoint[] }) {
             y={VIEW_H - h}
             width={slot - GAP}
             height={h}
-            fill={isToday ? 'var(--color-accent)' : 'var(--color-text-primary)'}
+            fill={isToday ? 'var(--color-accent)' : 'var(--color-border-emphasized)'}
           >
             <title>{`${dayLabel(p.day)}: ${formatRupiah(p.total)}`}</title>
           </rect>
@@ -48,7 +48,7 @@ const COLUMNS: TableColumn<Row>[] = [
   { key: 'total', header: 'Billed', align: 'end', renderCell: (r) => <Text hasTabularNumbers>{r.total}</Text> },
 ];
 
-/** Single series, so no legend: ink bars, today in the accent, figures in a table beneath. */
+/** Single series, so no legend: grey-green bars, today in the accent, figures in a table beneath. */
 export function RevenueChart({ series }: { series: DayPoint[] }) {
   const max = Math.max(0, ...series.map((p) => p.total));
   const sum = series.reduce((s, p) => s + p.total, 0);
@@ -59,7 +59,7 @@ export function RevenueChart({ series }: { series: DayPoint[] }) {
     <Stack gap={3}>
       <Heading level={2}>Last 30 days</Heading>
       <Text color="secondary" hasTabularNumbers>
-        {`${formatRupiah(sum)} billed. Best day ${formatRupiah(max)}. Today in red.`}
+        {`${formatRupiah(sum)} billed. Best day ${formatRupiah(max)}. Today is the dark green bar.`}
       </Text>
       <Bars series={series} />
       <Stack direction="horizontal" hAlign="between">

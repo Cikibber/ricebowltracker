@@ -1,10 +1,13 @@
 // Leading = + - @ (and tab/CR) make Excel/Sheets evaluate a cell as a formula.
 const FORMULA_START = /^[=+\-@\t\r]/;
+// Indonesian-locale Excel splits on `;`, so text after one can start a new cell.
+const FORMULA_AFTER_SEPARATOR = /([;\t\r\n][\s"]*)(?=[=+\-@])/g;
 
 export function escapeCsvCell(value: unknown): string {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   const text = String(value ?? '');
-  const safe = FORMULA_START.test(text) ? `'${text}` : text;
+  const inner = text.replace(FORMULA_AFTER_SEPARATOR, "$1'");
+  const safe = FORMULA_START.test(inner) ? `'${inner}` : inner;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 

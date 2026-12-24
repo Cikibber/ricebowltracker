@@ -7,6 +7,7 @@ import '../../styles/public/page.css';
 import { Masthead } from './Masthead';
 import { OrderResult } from './OrderResult';
 import { PublicFooter } from './PublicFooter';
+import { ORDER_LABEL } from './publicCopy';
 
 const TITLE = 'Cek status pesanan, RiceBowl Daily Kitchen';
 const CODE_LENGTH = 8;
@@ -31,8 +32,6 @@ async function lookup(ref: string, code: string): Promise<View> {
 
 function Feedback({ view }: { view: View }) {
   switch (view.kind) {
-    case 'loading':
-      return <p role="status" className="rb-status__msg">Mencari pesanan…</p>;
     case 'invalid':
       return (
         <p role="alert" className="rb-status__msg">
@@ -136,6 +135,11 @@ export default function StatusPage() {
         </section>
         <div className="rb-container rb-status__feedback">
           <Feedback view={view} />
+          {/* One region that stays mounted, so screen readers hear both the wait and the result. */}
+          <p role="status" className={view.kind === 'loading' ? 'rb-status__msg' : 'visually-hidden'}>
+            {view.kind === 'loading' && 'Mencari pesanan…'}
+            {view.kind === 'found' && `Pesanan ${view.order.orderId} ditemukan. Status: ${ORDER_LABEL[view.order.orderStatus]}.`}
+          </p>
         </div>
         {view.kind === 'found' && <OrderResult order={view.order} />}
       </main>

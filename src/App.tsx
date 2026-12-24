@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ErrorBoundary } from './ErrorBoundary';
 import LandingPage from './pages/public/LandingPage';
 
 // Storefront visitors download only the landing page (plain HTML + Hallmark CSS).
@@ -9,6 +10,7 @@ const AdminRoutes = lazy(() => import('./pages/admin/AdminRoutes'));
 
 export default function App() {
   return (
+    <ErrorBoundary>
     <BrowserRouter>
       <Suspense fallback={<p role="status">Memuat…</p>}>
         <Routes>
@@ -19,5 +21,6 @@ export default function App() {
         </Routes>
       </Suspense>
     </BrowserRouter>
+    </ErrorBoundary>
   );
 }

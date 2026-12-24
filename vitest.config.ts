@@ -28,7 +28,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
-      include: ['src/shared/**', 'src/lib/**', 'src/hooks/**'],
+      include: ['src/shared/**', 'src/lib/**', 'src/hooks/**', 'src/pages/**'],
       exclude: ['**/*.test.*', 'src/lib/orders.ts', 'src/lib/orderForm.ts'], // orders.ts: covered by tests/integration (emulator)
       thresholds: { lines: 80, functions: 80, branches: 75, statements: 80 },
     },

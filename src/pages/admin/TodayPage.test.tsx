@@ -5,12 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Order } from '../../lib/orders';
 import { makeOrder } from './lib/fixtures';
 import TodayPage from './TodayPage';
+import { NewOrderAlerts } from './today/NewOrderAlerts';
 
+const patchHistory = vi.fn();
 const state = { live: [] as Order[], loading: false };
 vi.mock('../../firebase', () => ({ db: { fake: true } }));
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: { uid: 'admin1' }, isAdmin: true }) }));
 vi.mock('../../hooks/useOrders', () => ({
-  useOrders: () => ({ live: state.live, orders: state.live, loading: state.loading, error: null }),
+  useOrders: () => ({ live: state.live, orders: state.live, loading: state.loading, error: null, patchHistory }),
 }));
 vi.mock('../../hooks/useStoreSettings', () => ({
   useStoreSettings: () => ({ settings: { isOpen: true, waNumber: '', openHours: '', announcement: '' }, loading: false }),
@@ -22,13 +24,16 @@ const ops = vi.hoisted(() => ({
   fetchReceivables: vi.fn(),
 }));
 vi.mock('../../lib/orders', () => ops);
+vi.mock('../../hooks/useMenu', () => ({ useMenu: () => ({ items: [], priceBook: {}, loading: false, error: null }) }));
 
 const now = () => new Date();
 
 function ui() {
   return (
     <MemoryRouter>
-      <TodayPage />
+      <NewOrderAlerts>
+        <TodayPage />
+      </NewOrderAlerts>
     </MemoryRouter>
   );
 }
@@ -72,6 +77,43 @@ describe('TodayPage', () => {
     render(ui());
     expect(screen.getByText('Billed today')).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: /3 unpaid/ })).toHaveAttribute('href', '/admin/orders?payment=Unpaid');
+  });
+
+  it('offers a way back right after a mis-tapped Delivered', async () => {
+    const order = makeOrder({ id: 'r9', orderId: 'RB-9', orderStatus: 'Ready', createdAt: now() });
+    state.live = [order];
+    render(ui());
+    await userEvent.click(within(screen.getByRole('article', { name: /RB-9/ })).getByRole('button', { name: 'Delivered' }));
+    // toasts outlive a test's unmount, so pick the button inside this order's toast
+    const reopen = await waitFor(() => {
+      const button = screen.getAllByRole('button', { name: 'Reopen', hidden: true })
+        .find((b) => b.closest('.astryx-toast')?.textContent?.includes('RB-9'));
+      expect(button).toBeDefined();
+      return button as HTMLElement;
+    });
+    await userEvent.click(reopen);
+    expect(ops.setOrderStatus).toHaveBeenLastCalledWith({ fake: true }, order, 'Ready', 'admin1');
+  });
+
+  it('keeps a second order busy while the first one finishes', async () => {
+    const a = makeOrder({ id: 'a', orderId: 'RB-A', orderStatus: 'Pending', createdAt: now() });
+    const b = makeOrder({ id: 'b', orderId: 'RB-B', orderStatus: 'Pending', createdAt: now() });
+    state.live = [a, b];
+    const finish: Record<string, () => void> = {};
+    ops.setOrderStatus.mockImplementation((_db: unknown, o: Order) => new Promise<void>((r) => { finish[o.id] = r; }));
+    render(ui());
+    const ticket = (name: RegExp) => within(screen.getByRole('article', { name }));
+    await userEvent.click(ticket(/RB-A/).getByRole('button', { name: 'Start cooking' }));
+    await userEvent.click(ticket(/RB-B/).getByRole('button', { name: 'Start cooking' }));
+    finish.a?.();
+    await waitFor(() => expect(ticket(/RB-A/).getByRole('switch', { name: 'Paid' })).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(ticket(/RB-B/).getByRole('switch', { name: 'Paid' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('lists unfinished orders from earlier days', () => {
+    state.live = [makeOrder({ id: 'y', orderStatus: 'Ready', createdAt: new Date(Date.now() - 2 * 86_400_000) })];
+    render(ui());
+    expect(screen.getByText('Unfinished from earlier days (1)')).toBeInTheDocument();
   });
 
   it('shows an empty queue message', () => {

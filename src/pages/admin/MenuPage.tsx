@@ -1,14 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
+import { List, ListItem } from '@astryxdesign/core/List';
 import { Stack } from '@astryxdesign/core/Stack';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Table, pixel, type TableColumn } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { useToast } from '@astryxdesign/core/Toast';
+import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { addMenuItem, updateMenuItem, useMenu, type MenuItem, type MenuItemDraft } from '../../hooks/useMenu';
 import { formatRupiah } from '../../lib/format';
 import { DataRegion } from './components/DataRegion';
+import { PHONE_QUERY } from './components/phoneQuery';
 import { EMPTY_MENU_FORM, toFormValues } from './lib/menuForm';
 import { errorText } from './lib/orderMeta';
 import { MenuItemDrawer } from './menu/MenuItemDrawer';
@@ -35,9 +38,9 @@ export default function MenuPage() {
     showToast({ body: `${draft.name} saved` });
   }
 
-  const columns = menuColumns(toggleAvailable, (item) => setEditing({ mode: 'edit', item }));
   return (
-    <MenuView items={items} loading={loading} error={error} columns={columns} onAdd={() => setEditing({ mode: 'add' })}>
+    <MenuView items={items} loading={loading} error={error} onToggle={toggleAvailable}
+      onEdit={(item) => setEditing({ mode: 'edit', item })} onAdd={() => setEditing({ mode: 'add' })}>
       {editing && (
         <MenuItemDrawer
           title={editing.mode === 'edit' ? `Edit ${editing.item.name}` : 'Add item'}
@@ -68,16 +71,39 @@ function menuColumns(onToggle: (item: MenuItem, v: boolean) => Promise<void>, on
   ];
 }
 
+/** Four columns do not fit a phone: the name would be crushed to a few letters. */
+function MenuPhoneList({ items, onToggle, onEdit }: Pick<ViewProps, 'items' | 'onToggle' | 'onEdit'>) {
+  return (
+    <List hasDividers edge="flush">
+      {items.map((item) => (
+        <ListItem
+          key={item.id}
+          label={item.name}
+          description={`${formatRupiah(item.price)}${item.isAvailable ? '' : ', sold out'}`}
+          endContent={
+            <Stack direction="horizontal" gap={3} vAlign="center">
+              <Switch label={`${item.name} available`} isLabelHidden value={item.isAvailable} changeAction={(v) => onToggle(item, v)} />
+              <Button label="Edit" size="sm" tooltip={`Edit ${item.name}`} onClick={() => onEdit(item)} />
+            </Stack>
+          }
+        />
+      ))}
+    </List>
+  );
+}
+
 interface ViewProps {
   items: MenuItem[];
   loading: boolean;
   error: Error | null;
-  columns: TableColumn<Row>[];
+  onToggle: (item: MenuItem, v: boolean) => Promise<void>;
+  onEdit: (item: MenuItem) => void;
   onAdd: () => void;
   children: ReactNode;
 }
 
-function MenuView({ items, loading, error, columns, onAdd, children }: ViewProps) {
+function MenuView({ items, loading, error, onToggle, onEdit, onAdd, children }: ViewProps) {
+  const isPhone = useMediaQuery(PHONE_QUERY);
   return (
     <>
       <Stack direction="horizontal" gap={3} hAlign="between" vAlign="center" wrap="wrap">
@@ -87,7 +113,11 @@ function MenuView({ items, loading, error, columns, onAdd, children }: ViewProps
       <DataRegion isLoading={loading} error={error} isEmpty={items.length === 0} emptyTitle="No menu items yet"
         emptyDescription="Add the first rice bowl so orders can be priced."
         emptyAction={<Button label="Add item" onClick={onAdd} />}>
-        <Table<Row> data={items.map((item) => ({ id: item.id, item }))} columns={columns} idKey="id" density="compact" />
+        {isPhone ? (
+          <MenuPhoneList items={items} onToggle={onToggle} onEdit={onEdit} />
+        ) : (
+          <Table<Row> data={items.map((item) => ({ id: item.id, item }))} columns={menuColumns(onToggle, onEdit)} idKey="id" density="compact" />
+        )}
       </DataRegion>
       {children}
     </>

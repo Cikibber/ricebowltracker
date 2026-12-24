@@ -17,3 +17,8 @@ export const trackerOrderSchema = z.object({
 });
 
 export type TrackerOrderInput = z.input<typeof trackerOrderSchema>;
+
+/** Editing never touches status or payment: those have their own audited actions. */
+export const orderEditSchema = trackerOrderSchema.omit({ paymentStatus: true, orderStatus: true });
+
+export type OrderEditInput = z.input<typeof orderEditSchema>;

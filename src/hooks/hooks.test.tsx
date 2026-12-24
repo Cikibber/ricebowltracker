@@ -45,7 +45,7 @@ const firestore = await import('firebase/firestore');
 const authLib = await import('firebase/auth');
 const { useMenu, addMenuItem, updateMenuItem } = await import('./useMenu');
 const { useStoreSettings, saveStoreSettings } = await import('./useStoreSettings');
-const { useOrders } = await import('./useOrders');
+const { OrdersProvider, useOrders } = await import('./useOrders');
 const { AuthProvider, useAuth } = await import('./useAuth');
 
 const docSnap = (id: string, data: Record<string, unknown>) => ({ id, data: () => data });
@@ -117,10 +117,11 @@ describe('useStoreSettings', () => {
 });
 
 describe('useOrders', () => {
-  const order = (id: string) => docSnap(id, { orderId: id, customerName: 'A', totalAmount: 1000, createdAt: new Date() });
+  const order = (id: string) =>
+    docSnap(id, { orderId: id, customerName: 'A', totalAmount: 1000, createdAt: id.startsWith('h') ? new Date('2026-01-01') : new Date() });
 
   it('streams the live window and appends older pages until exhausted', async () => {
-    const { result } = renderHook(() => useOrders());
+    const { result } = renderHook(() => useOrders(), { wrapper: OrdersProvider });
     act(() => lastListener().next({ docs: [order('o1')] }));
     expect(result.current.live.map((o) => o.id)).toEqual(['o1']);
 
@@ -128,14 +129,13 @@ describe('useOrders', () => {
     await act(() => result.current.loadOlder());
     expect(result.current.orders.map((o) => o.id)).toEqual(['o1', 'h1']);
     expect(result.current.historyDone).toBe(true);
-    expect(result.current.hasHistory).toBe(true);
 
     await act(() => result.current.loadOlder()); // exhausted: no further reads
     expect(firestore.getDocs).toHaveBeenCalledTimes(1);
   });
 
   it('reports listener and paging errors', async () => {
-    const { result } = renderHook(() => useOrders());
+    const { result } = renderHook(() => useOrders(), { wrapper: OrdersProvider });
     act(() => lastListener().error(new Error('index')));
     expect(result.current.error?.message).toBe('index');
     vi.mocked(firestore.getDocs).mockRejectedValueOnce(new Error('page'));
@@ -146,12 +146,47 @@ describe('useOrders', () => {
   });
 
   it('patches loaded history rows after a write, leaving others alone', async () => {
-    const { result } = renderHook(() => useOrders());
+    const { result } = renderHook(() => useOrders(), { wrapper: OrdersProvider });
     act(() => lastListener().next({ docs: [] }));
     vi.mocked(firestore.getDocs).mockResolvedValueOnce({ docs: [order('h1'), order('h2')], size: 2 } as never);
     await act(() => result.current.loadOlder());
     act(() => result.current.patchHistory(['h1'], { paymentStatus: 'Paid' }));
     expect(result.current.orders.map((o) => o.paymentStatus)).toEqual(['Paid', 'Unpaid']);
+  });
+});
+
+describe('useOrders older orders', () => {
+  const order = (id: string, over: Record<string, unknown> = {}) =>
+    docSnap(id, { orderId: id, totalAmount: 1000, createdAt: new Date('2026-01-01'), ...over });
+
+  it('fetches unpaid orders once, and the live copy of an order wins', async () => {
+    const { result } = renderHook(() => useOrders(), { wrapper: OrdersProvider });
+    act(() => lastListener().next({ docs: [order('both', { paymentStatus: 'Paid', createdAt: new Date() })] }));
+    vi.mocked(firestore.getDocs).mockResolvedValueOnce({ docs: [order('both'), order('old')] } as never);
+    await act(() => result.current.loadUnpaid());
+    await act(() => result.current.loadUnpaid());
+    expect(firestore.getDocs).toHaveBeenCalledTimes(1);
+    expect(result.current.orders.map((o) => [o.id, o.paymentStatus])).toEqual([['both', 'Paid'], ['old', 'Unpaid']]);
+  });
+
+  it('can retry after a failed fetch', async () => {
+    const { result } = renderHook(() => useOrders(), { wrapper: OrdersProvider });
+    vi.mocked(firestore.getDocs).mockRejectedValueOnce(new Error('offline'));
+    await act(() => result.current.loadUnpaid());
+    expect(result.current.extraError?.message).toBe('offline');
+    vi.mocked(firestore.getDocs).mockResolvedValueOnce({ docs: [order('old')] } as never);
+    await act(() => result.current.loadUnpaid());
+    expect(result.current.extraError).toBeNull();
+    expect(result.current.orders).toHaveLength(1);
+  });
+
+  it('only fetches a range that starts before the live window', async () => {
+    const { result } = renderHook(() => useOrders(), { wrapper: OrdersProvider });
+    await act(() => result.current.loadSince(new Date(), new Date()));
+    expect(firestore.getDocs).not.toHaveBeenCalled();
+    vi.mocked(firestore.getDocs).mockResolvedValueOnce({ docs: [order('old')] } as never);
+    await act(() => result.current.loadSince(new Date('2026-01-01'), new Date()));
+    expect(result.current.orders.map((o) => o.id)).toEqual(['old']);
   });
 });
 
@@ -170,13 +205,20 @@ describe('useAuth', () => {
     await waitFor(() => expect(result.current.isAdmin).toBe(false));
   });
 
-  it('treats a failed allowlist read as not admin, and handles sign-out', async () => {
+  it('keeps the user signed in when the allowlist read fails, retries, and handles sign-out', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.mocked(firestore.getDoc).mockRejectedValueOnce(new Error('denied'));
     const { result } = renderHook(() => useAuth(), { wrapper });
     await act(async () => authCb?.({ uid: 'x' }));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.isAdmin).toBe(false);
+    expect(result.current.hasCheckFailed).toBe(true);
+    expect(result.current.user).toEqual({ uid: 'x' });
+
+    vi.mocked(firestore.getDoc).mockResolvedValueOnce({ exists: () => true } as never);
+    await act(() => result.current.retryCheck());
+    expect(result.current.isAdmin).toBe(true);
+    expect(result.current.hasCheckFailed).toBe(false);
 
     await act(async () => authCb?.(null));
     expect(result.current.user).toBeNull();

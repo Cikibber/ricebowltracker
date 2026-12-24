@@ -4,6 +4,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { Stack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { formatRupiah } from '../../../lib/format';
+import { isCollectible } from '../../../lib/orderRules';
 import type { Order } from '../../../lib/orders';
 import { countsAsRevenue } from '../../../shared';
 
@@ -16,7 +17,7 @@ interface Props {
 export function BulkBar({ orders, onMarkPaid, onExport }: Props) {
   const [isConfirming, setIsConfirming] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
-  const unpaid = orders.filter((o) => o.paymentStatus === 'Unpaid' && countsAsRevenue(o));
+  const unpaid = orders.filter(isCollectible);
   const billed = orders.filter(countsAsRevenue).reduce((s, o) => s + o.totalAmount, 0);
   const owed = unpaid.reduce((s, o) => s + o.totalAmount, 0);
 
